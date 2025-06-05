@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: delivery_app_postgres
+    environment:
+      POSTGRES_DB: delivery_app
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - delivery_app_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: delivery_app_redis
+    ports:
+      - "6379:6379"
+    networks:
+      - delivery_app_network
+
+  app:
+    build: .
+    container_name: delivery_app_backend
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=password
+      - DB_NAME=delivery_app
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - delivery_app_network
+    volumes:
+      - .:/app
+      - /app/node_modules
+
+volumes:
+  postgres_data:
+
+networks:
+  delivery_app_network:
+    driver: bridge

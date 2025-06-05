@@ -1,0 +1,30 @@
+import { TypeOrmModuleOptions } from "@nestjs/typeorm"
+import { User } from "../modules/user/entities/user.entity"
+import { OtpVerification } from "../modules/auth/entities/otp-verification.entity"
+import { PasswordReset } from "../modules/auth/entities/password-reset.entity"
+import { Customer } from "../modules/customer/entities/customer.entity"
+import { Driver } from "../modules/driver/entities/driver.entity"
+import { Vehicle } from "../modules/vehicle/entities/vehicle.entity"
+import { Order } from "../modules/order/entities/order.entity"
+import { Delivery } from "../modules/delivery/entities/delivery.entity"
+
+export const databaseConfig: TypeOrmModuleOptions = {
+  type: "postgres",
+  host: process.env.DB_HOST || "localhost",
+  port: parseInt(process.env.DB_PORT) || 5432,
+  username: process.env.DB_USERNAME || "postgres",
+  password: process.env.DB_PASSWORD || "postgres",
+  database: process.env.DB_NAME || "shega_delivery",
+  entities: [
+    User,
+    OtpVerification,
+    PasswordReset,
+    Customer,
+    Driver,
+    Vehicle,
+    Order,
+    Delivery
+  ],
+  synchronize: process.env.NODE_ENV !== "production",
+  logging: process.env.NODE_ENV !== "production"
+}

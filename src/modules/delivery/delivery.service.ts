@@ -1,0 +1,260 @@
+import { Injectable, NotFoundException, BadRequestException } from "@nestjs/common"
+import { InjectRepository } from "@nestjs/typeorm"
+import { Repository } from "typeorm"
+import { In } from "typeorm"
+
+import { Delivery } from "./entities/delivery.entity"
+import { Order } from "../order/entities/order.entity"
+import { User } from "../user/entities/user.entity"
+import { OrderStatus } from "../../common/enums/order-status.enum"
+import { UserRole } from "../../common/enums/user-role.enum"
+import { DriverService } from "../driver/driver.service"
+
+@Injectable()
+export class DeliveryService {
+  constructor(
+    @InjectRepository(Delivery)
+    private readonly deliveryRepository: Repository<Delivery>,
+    @InjectRepository(Order)
+    private readonly orderRepository: Repository<Order>,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
+    private readonly driverService: DriverService,
+  ) {}
+
+  async getAvailableOrders(driverId: string, latitude: number, longitude: number, radius = 10) {
+    // Get orders that are new (PENDING) or confirmed but not yet assigned to a driver
+    const availableOrders = await this.orderRepository
+      .createQueryBuilder("order")
+      .leftJoinAndSelect("order.customer", "customer")
+      .leftJoin("order.delivery", "delivery")
+      .where("order.status IN (:...statuses)", { statuses: [OrderStatus.PENDING, OrderStatus.CONFIRMED] })
+      .andWhere("delivery.id IS NULL")
+      .orderBy("order.createdAt", "DESC")
+      .getMany();
+
+    console.log(`Found ${availableOrders.length} orders before distance filtering`);
+
+    // Calculate distance and add it to each order
+    const ordersWithDistance = availableOrders.map(order => {
+      const distance = this.calculateDistance(
+        latitude,
+        longitude,
+        order.pickupLatitude,
+        order.pickupLongitude
+      );
+      return { ...order, distance };
+    });
+
+    // Filter orders by distance
+    const nearbyOrders = ordersWithDistance
+      .filter((order) => order.distance <= radius)
+      .sort((a, b) => a.distance - b.distance); // Sort by nearest first
+
+    console.log(`Found ${nearbyOrders.length} orders within ${radius}km radius`);
+
+    // Transform the response to include distance
+    return nearbyOrders.map(({ distance, ...order }) => ({
+      ...order,
+      distance: Number(distance.toFixed(2)), // Round to 2 decimal places
+      estimatedDuration: Math.round(distance * 3), // Rough estimate: 3 minutes per km
+    }));
+  }
+
+  async acceptOrder(orderId: string, driverId: string): Promise<Delivery> {
+    // Check if order exists and is available
+    const order = await this.orderRepository.findOne({
+      where: { 
+        id: orderId, 
+        status: In([OrderStatus.PENDING, OrderStatus.CONFIRMED]) 
+      },
+      relations: ["delivery"],
+    });
+
+    if (!order) {
+      throw new NotFoundException("Order not found or not available");
+    }
+
+    if (order.delivery) {
+      throw new BadRequestException("Order already assigned to another driver");
+    }
+
+    // Check if driver exists and is active
+    const driver = await this.userRepository.findOne({
+      where: { id: driverId, role: UserRole.DRIVER, isActive: true },
+    });
+
+    if (!driver) {
+      throw new NotFoundException("Driver not found or inactive");
+    }
+
+    // Create delivery record
+    const delivery = this.deliveryRepository.create({
+      orderId,
+      driverId,
+      acceptedAt: new Date(),
+      driverEarnings: this.calculateDriverEarnings(order.finalAmount),
+    });
+
+    await this.deliveryRepository.save(delivery);
+
+    // Update order status to ACCEPTED directly
+    order.status = OrderStatus.ACCEPTED;
+    await this.orderRepository.save(order);
+
+    return delivery;
+  }
+
+  async updateDeliveryStatus(deliveryId: string, driverId: string, status: OrderStatus) {
+    const delivery = await this.deliveryRepository.findOne({
+      where: { id: deliveryId, driverId },
+      relations: ['order'],
+    });
+
+    if (!delivery) {
+      throw new NotFoundException('Delivery not found');
+    }
+
+    const order = delivery.order;
+    const now = new Date();
+
+    switch (status) {
+      case OrderStatus.PICKED_UP:
+        delivery.pickedUpAt = now;
+        order.status = OrderStatus.PICKED_UP;
+        break;
+      case OrderStatus.IN_TRANSIT:
+        if (!delivery.pickedUpAt) {
+          throw new BadRequestException('Order must be picked up first');
+        }
+        order.status = OrderStatus.IN_TRANSIT;
+        break;
+      case OrderStatus.DELIVERED:
+        if (!delivery.pickedUpAt) {
+          throw new BadRequestException('Order must be picked up first');
+        }
+        delivery.deliveredAt = now;
+        delivery.isCompleted = true;
+        order.status = OrderStatus.DELIVERED;
+        break;
+      case OrderStatus.FAILED:
+        order.status = OrderStatus.FAILED;
+        break;
+      default:
+        throw new BadRequestException('Invalid status update');
+    }
+
+    await this.deliveryRepository.save(delivery);
+    await this.orderRepository.save(order);
+
+    return { delivery, order };
+  }
+
+  async getDriverDeliveries(driverId: string, page = 1, limit = 10) {
+    const query = this.deliveryRepository
+      .createQueryBuilder('delivery')
+      .leftJoinAndSelect('delivery.order', 'order')
+      .where('delivery.driverId = :driverId', { driverId })
+      .andWhere('delivery.isCompleted = :isCompleted', { isCompleted: false })
+      .orderBy('delivery.createdAt', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit);
+
+    const [deliveries, total] = await query.getManyAndCount();
+
+    return {
+      deliveries,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  async getDriverEarnings(driverId: string, startDate?: Date, endDate?: Date) {
+    const query = this.deliveryRepository
+      .createQueryBuilder("delivery")
+      .select("SUM(delivery.driverEarnings)", "totalEarnings")
+      .addSelect("COUNT(delivery.id)", "totalDeliveries")
+      .addSelect("AVG(delivery.driverEarnings)", "averageEarnings")
+      .where("delivery.driverId = :driverId", { driverId })
+      .andWhere("delivery.isCompleted = :isCompleted", { isCompleted: true })
+
+    if (startDate && endDate) {
+      query.andWhere("delivery.deliveredAt BETWEEN :startDate AND :endDate", {
+        startDate,
+        endDate,
+      })
+    }
+
+    const result = await query.getRawOne()
+
+    return {
+      totalEarnings: Number.parseFloat(result.totalEarnings) || 0,
+      totalDeliveries: Number.parseInt(result.totalDeliveries) || 0,
+      averageEarnings: Number.parseFloat(result.averageEarnings) || 0,
+    }
+  }
+
+  async getDriverEarningsByPeriod(driverId: string, period: "weekly" | "monthly" | "yearly") {
+    let dateFormat: string
+    let groupBy: string
+
+    switch (period) {
+      case "weekly":
+        dateFormat = "YYYY-WW"
+        groupBy = "week"
+        break
+      case "monthly":
+        dateFormat = "YYYY-MM"
+        groupBy = "month"
+        break
+      case "yearly":
+        dateFormat = "YYYY"
+        groupBy = "year"
+        break
+    }
+
+    const earnings = await this.deliveryRepository
+      .createQueryBuilder("delivery")
+      .select(`DATE_TRUNC('${groupBy}', delivery.deliveredAt)`, "period")
+      .addSelect("SUM(delivery.driverEarnings)", "earnings")
+      .addSelect("COUNT(delivery.id)", "deliveries")
+      .where("delivery.driverId = :driverId", { driverId })
+      .andWhere("delivery.isCompleted = :isCompleted", { isCompleted: true })
+      .groupBy("period")
+      .orderBy("period", "DESC")
+      .limit(12) // Last 12 periods
+      .getRawMany()
+
+    return earnings.map((item) => ({
+      period: item.period,
+      earnings: Number.parseFloat(item.earnings),
+      deliveries: Number.parseInt(item.deliveries),
+    }))
+  }
+
+  private calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371; // Earth's radius in km
+    const dLat = this.deg2rad(lat2 - lat1);
+    const dLon = this.deg2rad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(this.deg2rad(lat1)) * Math.cos(this.deg2rad(lat2)) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  }
+
+  private deg2rad(deg: number): number {
+    return deg * (Math.PI / 180);
+  }
+
+  private calculateDriverEarnings(orderAmount: number): number {
+    // Driver gets 80% of delivery fee (implement your business logic)
+    const deliveryFee = orderAmount * 0.15 // 15% delivery fee
+    return deliveryFee * 0.8 // Driver gets 80%
+  }
+}
