@@ -9,9 +9,13 @@ import {
   OneToOne,
 } from "typeorm"
 import { Customer } from "../../customer/entities/customer.entity"
+import { Driver } from "../../driver/entities/driver.entity"
 import { Delivery } from "../../delivery/entities/delivery.entity"
 import { OrderStatus } from "../../../common/enums/order-status.enum"
 import { DeliveryType } from "../../../common/enums/delivery-type.enum"
+import { ItemType } from "../../../common/enums/item-type.enum"
+import { TripType } from "../../../common/enums/trip-type.enum"
+import { RecipientInfo, Destination } from "../../../common/interfaces/recipient.interface"
 
 @Entity("orders")
 export class Order {
@@ -21,45 +25,8 @@ export class Order {
   @Column()
   customerId: string
 
-  @Column()
-  pickupAddress: string
-
-  @Column("decimal", { precision: 10, scale: 8 })
-  pickupLatitude: number
-
-  @Column("decimal", { precision: 11, scale: 8 })
-  pickupLongitude: number
-
-  @Column()
-  deliveryAddress: string
-
-  @Column("decimal", { precision: 10, scale: 8 })
-  deliveryLatitude: number
-
-  @Column("decimal", { precision: 11, scale: 8 })
-  deliveryLongitude: number
-
-  @Column({
-    type: "enum",
-    enum: DeliveryType,
-    default: DeliveryType.STANDARD,
-  })
-  deliveryType: DeliveryType
-
   @Column({ nullable: true })
-  scheduledDateTime: Date
-
-  @Column("text", { nullable: true })
-  description: string
-
-  @Column("decimal", { precision: 10, scale: 2 })
-  amount: number
-
-  @Column("decimal", { precision: 10, scale: 2, default: 0 })
-  discount: number
-
-  @Column("decimal", { precision: 10, scale: 2 })
-  finalAmount: number
+  driverId: string
 
   @Column({
     type: "enum",
@@ -68,27 +35,103 @@ export class Order {
   })
   status: OrderStatus
 
+  @Column({
+    type: "enum",
+    enum: DeliveryType,
+    default: DeliveryType.STANDARD,
+  })
+  deliveryType: DeliveryType
+
+  @Column({
+    type: "enum",
+    enum: ItemType,
+    default: ItemType.PACKAGE,
+  })
+  itemType: ItemType
+
+  // Sender information (from logged-in customer)
   @Column({ nullable: true })
-  promoCodeId: string
+  senderName: string
 
   @Column({ nullable: true })
-  customerNotes: string
-
-  @Column("decimal", { precision: 5, scale: 2, nullable: true })
-  estimatedDistance: number // in km
+  senderPhone: string
 
   @Column({ nullable: true })
-  estimatedDuration: number // in minutes
+  senderEmail: string
 
-  // Driver Rating Fields
-  @Column("decimal", { precision: 2, scale: 1, nullable: true })
-  driverRating: number // 1.0 to 5.0
+  // Receiver information
+  @Column()
+  receiverName: string
 
-  @Column("text", { nullable: true })
-  driverFeedback: string
+  @Column()
+  receiverPhone: string
 
   @Column({ nullable: true })
-  ratedAt: Date
+  receiverEmail: string
+
+  @Column({ nullable: true })
+  receiverNotes: string
+
+  @Column("decimal", { precision: 10, scale: 2 })
+  amount: number
+
+  @Column("decimal", { precision: 10, scale: 2 })
+  finalAmount: number
+
+  @Column("decimal", { precision: 10, scale: 2, nullable: true })
+  discount: number
+
+  @Column("decimal", { precision: 10, scale: 7 })
+  pickupLatitude: number
+
+  @Column("decimal", { precision: 10, scale: 7 })
+  pickupLongitude: number
+
+  @Column("decimal", { precision: 10, scale: 7 })
+  deliveryLatitude: number
+
+  @Column("decimal", { precision: 10, scale: 7 })
+  deliveryLongitude: number
+
+  @Column()
+  pickupAddress: string
+
+  @Column()
+  deliveryAddress: string
+
+  @Column({ nullable: true })
+  pickupInstructions: string
+
+  @Column({ nullable: true })
+  deliveryInstructions: string
+
+  @Column({ nullable: true })
+  promoCode: string
+
+  @Column("decimal", { precision: 10, scale: 2 })
+  estimatedDistance: number
+
+  @Column()
+  estimatedDuration: number
+
+  @Column("jsonb", { nullable: true })
+  additionalDestinations: {
+    order: number
+    address: string
+    latitude: number
+    longitude: number
+    instructions?: string
+  }[]
+
+  @Column({
+    type: "enum",
+    enum: TripType,
+    nullable: true
+  })
+  tripType: TripType
+
+  @Column({ nullable: true })
+  scheduledTime: Date
 
   @CreateDateColumn()
   createdAt: Date
@@ -103,6 +146,10 @@ export class Order {
   )
   @JoinColumn({ name: "customerId" })
   customer: Customer
+
+  @ManyToOne(() => Driver)
+  @JoinColumn({ name: "driverId" })
+  driver: Driver
 
   @OneToOne(
     () => Delivery,

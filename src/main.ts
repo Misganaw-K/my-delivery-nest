@@ -9,21 +9,32 @@ import * as compression from "compression"
 import * as helmet from "helmet"
 import * as fs from "fs"
 import * as path from "path"
+import { NestExpressApplication } from "@nestjs/platform-express"
 
 async function bootstrap() {
   const logger = new Logger("Bootstrap")
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true, // Required for Stripe webhooks
   })
   
   const configService = app.get(ConfigService)
 
-  // Create uploads directory if it doesn't exist
+  // Create uploads directory and subdirectories if they don't exist
   const uploadsDir = path.join(process.cwd(), "uploads")
+  const profilesDir = path.join(uploadsDir, "profiles")
   if (!fs.existsSync(uploadsDir)) {
     fs.mkdirSync(uploadsDir, { recursive: true })
     logger.log("Created uploads directory")
   }
+  if (!fs.existsSync(profilesDir)) {
+    fs.mkdirSync(profilesDir, { recursive: true })
+    logger.log("Created profiles directory")
+  }
+
+  // Serve static files
+  app.useStaticAssets(path.join(process.cwd(), 'uploads'), {
+    prefix: '/uploads',
+  })
 
   // Create logs directory if it doesn't exist
   const logsDir = path.join(process.cwd(), "logs")
@@ -76,7 +87,7 @@ async function bootstrap() {
   })
 
   // API prefix
-  app.setGlobalPrefix("api", {
+  app.setGlobalPrefix("api/v1", {
     exclude: ["/health", "/uploads/*"],
   })
 

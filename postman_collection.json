@@ -532,7 +532,7 @@
 								"header": [],
 								"body": {
 									"mode": "raw",
-									"raw": "{\n    \"pickupAddress\": \"123 Main St\",\n    \"pickupLatitude\": 9.0222,\n    \"pickupLongitude\": 38.7468,\n    \"deliveryAddress\": \"456 Park Ave\",\n    \"deliveryLatitude\": 9.0322,\n    \"deliveryLongitude\": 38.7568,\n    \"deliveryType\": \"STANDARD\",\n    \"description\": \"Fragile items\",\n    \"customerNotes\": \"Please handle with care\",\n    \"promoCode\": \"WELCOME10\"\n}",
+									"raw": "{\n    \"itemType\": \"PACKAGE\",\n    \"tripType\": \"ONE_WAY\",\n    \"pickupAddress\": \"123 Main St\",\n    \"pickupLatitude\": 9.0222,\n    \"pickupLongitude\": 38.7468,\n    \"deliveryAddress\": \"456 Park Ave\",\n    \"deliveryLatitude\": 9.0322,\n    \"deliveryLongitude\": 38.7568,\n    \"additionalDestinations\": [\n        {\n            \"address\": \"789 Oak St\",\n            \"latitude\": 9.0422,\n            \"longitude\": 38.7668,\n            \"order\": 1\n        }\n    ],\n    \"deliveryType\": \"STANDARD\",\n    \"scheduledDateTime\": \"2024-03-20T14:00:00Z\",\n    \"description\": \"Fragile items\",\n    \"customerNotes\": \"Please handle with care\",\n    \"promoCode\": \"WELCOME10\"\n}",
 									"options": {
 										"raw": {
 											"language": "json"
@@ -603,6 +603,85 @@
 										{
 											"key": "id",
 											"value": "order_id"
+										}
+									]
+								}
+							}
+						},
+						{
+							"name": "Rate Delivery",
+							"request": {
+								"method": "POST",
+								"header": [],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n    \"rating\": 5,\n    \"feedback\": \"Great service and careful handling!\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{base_url}}/orders/:id/rate",
+									"host": ["{{base_url}}"],
+									"path": ["orders", ":id", "rate"],
+									"variable": [
+										{
+											"key": "id",
+											"value": "order_id"
+										}
+									]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "Driver Orders",
+					"item": [
+						{
+							"name": "Create Order For Customer",
+							"request": {
+								"method": "POST",
+								"header": [],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n    \"customerId\": \"customer_id\",\n    \"itemType\": \"PACKAGE\",\n    \"tripType\": \"ONE_WAY\",\n    \"pickupAddress\": \"123 Main St\",\n    \"pickupLatitude\": 9.0222,\n    \"pickupLongitude\": 38.7468,\n    \"deliveryAddress\": \"456 Park Ave\",\n    \"deliveryLatitude\": 9.0322,\n    \"deliveryLongitude\": 38.7568,\n    \"additionalDestinations\": [\n        {\n            \"address\": \"789 Oak St\",\n            \"latitude\": 9.0422,\n            \"longitude\": 38.7668,\n            \"order\": 1\n        }\n    ],\n    \"deliveryType\": \"STANDARD\",\n    \"description\": \"Fragile items\",\n    \"customerNotes\": \"Please handle with care\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{base_url}}/orders/driver-initiated",
+									"host": ["{{base_url}}"],
+									"path": ["orders", "driver-initiated"]
+								}
+							}
+						},
+						{
+							"name": "Get Driver's Created Orders",
+							"request": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/orders/driver-initiated?status=ALL&page=1&limit=10",
+									"host": ["{{base_url}}"],
+									"path": ["orders", "driver-initiated"],
+									"query": [
+										{
+											"key": "status",
+											"value": "ALL"
+										},
+										{
+											"key": "page",
+											"value": "1"
+										},
+										{
+											"key": "limit",
+											"value": "10"
 										}
 									]
 								}
@@ -757,6 +836,51 @@
 										{
 											"key": "limit",
 											"value": "10"
+										}
+									]
+								}
+							}
+						},
+						{
+							"name": "Update Delivery Progress",
+							"request": {
+								"method": "PUT",
+								"header": [],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n    \"destinationIndex\": 0,\n    \"status\": \"COMPLETED\",\n    \"proof\": \"delivery_proof.jpg\",\n    \"notes\": \"Delivered to reception\"\n}",
+									"options": {
+										"raw": {
+											"language": "json"
+										}
+									}
+								},
+								"url": {
+									"raw": "{{base_url}}/delivery/:id/progress",
+									"host": ["{{base_url}}"],
+									"path": ["delivery", ":id", "progress"],
+									"variable": [
+										{
+											"key": "id",
+											"value": "delivery_id"
+										}
+									]
+								}
+							}
+						},
+						{
+							"name": "Start Return Trip",
+							"request": {
+								"method": "POST",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/delivery/:id/return-trip",
+									"host": ["{{base_url}}"],
+									"path": ["delivery", ":id", "return-trip"],
+									"variable": [
+										{
+											"key": "id",
+											"value": "delivery_id"
 										}
 									]
 								}

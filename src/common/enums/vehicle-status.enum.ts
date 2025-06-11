@@ -1,6 +1,8 @@
 export enum VehicleStatus {
-  PENDING = "pending",
-  APPROVED = "approved",
-  REJECTED = "rejected",
-  SUSPENDED = "suspended",
+  PENDING = 'PENDING',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+  SUSPENDED = 'SUSPENDED',
+  MAINTENANCE = 'MAINTENANCE',
+  INACTIVE = 'INACTIVE',
 }

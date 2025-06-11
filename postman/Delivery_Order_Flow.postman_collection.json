@@ -1,0 +1,735 @@
+{
+	"info": {
+		"_postman_id": "8f7e3b5a-1234-5678-90ab-cdef12345678",
+		"name": "Delivery Order Flow",
+		"description": "API collection for the delivery order flow system",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Orders",
+			"item": [
+				{
+					"name": "Create Order",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"itemType\": \"PACKAGE\",\n    \"tripType\": \"ONE_WAY\",\n    \"pickupAddress\": \"123 Pickup St\",\n    \"pickupLatitude\": 37.7749,\n    \"pickupLongitude\": -122.4194,\n    \"pickupRecipient\": {\n        \"fullName\": \"John Doe\",\n        \"phoneNumber\": \"+14155552671\",\n        \"email\": \"john@example.com\",\n        \"notes\": \"Call upon arrival\"\n    },\n    \"deliveryAddress\": \"456 Delivery Ave\",\n    \"deliveryLatitude\": 37.7858,\n    \"deliveryLongitude\": -122.4064,\n    \"deliveryRecipient\": {\n        \"fullName\": \"Jane Smith\",\n        \"phoneNumber\": \"+14155552672\",\n        \"email\": \"jane@example.com\",\n        \"notes\": \"Leave at reception\"\n    },\n    \"additionalDestinations\": [\n        {\n            \"address\": \"789 Extra Stop Blvd\",\n            \"latitude\": 37.7935,\n            \"longitude\": -122.4167,\n            \"order\": 1,\n            \"recipient\": {\n                \"fullName\": \"Bob Wilson\",\n                \"phoneNumber\": \"+14155552673\",\n                \"notes\": \"Ring doorbell\"\n            }\n        }\n    ],\n    \"deliveryType\": \"STANDARD\",\n    \"scheduledDateTime\": \"2024-03-20T14:00:00Z\",\n    \"description\": \"Fragile package\",\n    \"customerNotes\": \"Handle with care\",\n    \"promoCode\": \"FIRST10\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/orders",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "orders"]
+						},
+						"description": "Create a new delivery order"
+					}
+				},
+				{
+					"name": "Create Driver-Initiated Order",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"customerId\": \"customer-uuid\",\n    \"isDriverInitiated\": true,\n    \"itemType\": \"PACKAGE\",\n    \"tripType\": \"ONE_WAY\",\n    \"pickupAddress\": \"123 Pickup St\",\n    \"pickupLatitude\": 37.7749,\n    \"pickupLongitude\": -122.4194,\n    \"deliveryAddress\": \"456 Delivery Ave\",\n    \"deliveryLatitude\": 37.7858,\n    \"deliveryLongitude\": -122.4064,\n    \"deliveryType\": \"STANDARD\",\n    \"description\": \"Driver initiated delivery\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/orders/driver-initiated",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "orders", "driver-initiated"]
+						},
+						"description": "Create an order initiated by a driver"
+					}
+				},
+				{
+					"name": "Get Customer Orders",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/orders/customer?status=ALL&page=1&limit=10",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "orders", "customer"],
+							"query": [
+								{
+									"key": "status",
+									"value": "ALL"
+								},
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "limit",
+									"value": "10"
+								}
+							]
+						},
+						"description": "Get all orders for the authenticated customer"
+					}
+				},
+				{
+					"name": "Get Order By ID",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/orders/:orderId",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "orders", ":orderId"],
+							"variable": [
+								{
+									"key": "orderId",
+									"value": "order-uuid"
+								}
+							]
+						},
+						"description": "Get order details by ID"
+					}
+				},
+				{
+					"name": "Cancel Order",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/orders/:orderId/cancel",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "orders", ":orderId", "cancel"],
+							"variable": [
+								{
+									"key": "orderId",
+									"value": "order-uuid"
+								}
+							]
+						},
+						"description": "Cancel an order (only available for PENDING or CONFIRMED status)"
+					}
+				}
+			]
+		},
+		{
+			"name": "Driver",
+			"item": [
+				{
+					"name": "Get Available Orders",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/delivery/available?latitude=37.7749&longitude=-122.4194&radius=10",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "delivery", "available"],
+							"query": [
+								{
+									"key": "latitude",
+									"value": "37.7749"
+								},
+								{
+									"key": "longitude",
+									"value": "-122.4194"
+								},
+								{
+									"key": "radius",
+									"value": "10"
+								}
+							]
+						},
+						"description": "Get available orders near driver's location"
+					}
+				},
+				{
+					"name": "Accept Order",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/orders/:orderId/accept",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "orders", ":orderId", "accept"],
+							"variable": [
+								{
+									"key": "orderId",
+									"value": "order-uuid"
+								}
+							]
+						},
+						"description": "Driver accepts an order"
+					}
+				},
+				{
+					"name": "Get Driver Orders",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/orders/driver?status=ALL&page=1&limit=10",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "orders", "driver"],
+							"query": [
+								{
+									"key": "status",
+									"value": "ALL"
+								},
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "limit",
+									"value": "10"
+								}
+							]
+						},
+						"description": "Get all orders assigned to the driver"
+					}
+				},
+				{
+					"name": "Update Delivery Progress",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"status\": \"IN_PROGRESS\",\n    \"currentDestinationIndex\": 0,\n    \"latitude\": 37.7749,\n    \"longitude\": -122.4194,\n    \"notes\": \"On the way to pickup\"\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/delivery/:deliveryId/progress",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "delivery", ":deliveryId", "progress"],
+							"variable": [
+								{
+									"key": "deliveryId",
+									"value": "delivery-uuid"
+								}
+							]
+						},
+						"description": "Update delivery progress and location"
+					}
+				}
+			]
+		},
+		{
+			"name": "Admin",
+			"item": [
+				{
+					"name": "Get All Orders",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/orders?status=ALL&startDate=2024-03-01T00:00:00Z&endDate=2024-03-31T23:59:59Z&page=1&limit=10",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "admin", "orders"],
+							"query": [
+								{
+									"key": "status",
+									"value": "ALL"
+								},
+								{
+									"key": "startDate",
+									"value": "2024-03-01T00:00:00Z"
+								},
+								{
+									"key": "endDate",
+									"value": "2024-03-31T23:59:59Z"
+								},
+								{
+									"key": "page",
+									"value": "1"
+								},
+								{
+									"key": "limit",
+									"value": "10"
+								}
+							]
+						},
+						"description": "Admin endpoint to get all orders with filters"
+					}
+				},
+				{
+					"name": "Confirm Order",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/admin/orders/:orderId/confirm",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "admin", "orders", ":orderId", "confirm"],
+							"variable": [
+								{
+									"key": "orderId",
+									"value": "order-uuid"
+								}
+							]
+						},
+						"description": "Admin endpoint to confirm an order"
+					}
+				}
+			]
+		},
+		{
+			"name": "Driver Management",
+			"item": [
+				{
+					"name": "Register Driver",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "firstName",
+									"value": "John",
+									"type": "text"
+								},
+								{
+									"key": "lastName",
+									"value": "Doe",
+									"type": "text"
+								},
+								{
+									"key": "email",
+									"value": "john.doe@example.com",
+									"type": "text"
+								},
+								{
+									"key": "phoneNumber",
+									"value": "+14155552671",
+									"type": "text"
+								},
+								{
+									"key": "dateOfBirth",
+									"value": "1990-01-01",
+									"type": "text"
+								},
+								{
+									"key": "address",
+									"value": "123 Driver St, City",
+									"type": "text"
+								},
+								{
+									"key": "driverPhoto",
+									"type": "file",
+									"src": "/path/to/photo.jpg",
+									"description": "Driver's profile photo"
+								},
+								{
+									"key": "emergencyContact",
+									"value": "{\"name\":\"Jane Doe\",\"relationship\":\"Spouse\",\"phoneNumber\":\"+14155552672\"}",
+									"type": "text"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/drivers/register",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "drivers", "register"]
+						},
+						"description": "Register a new driver with profile photo"
+					}
+				},
+				{
+					"name": "Get Driver Profile",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/drivers/:driverId",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "drivers", ":driverId"],
+							"variable": [
+								{
+									"key": "driverId",
+									"value": "driver-uuid"
+								}
+							]
+						},
+						"description": "Get driver profile details"
+					}
+				},
+				{
+					"name": "Update Driver Profile",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "phoneNumber",
+									"value": "+14155552671",
+									"type": "text"
+								},
+								{
+									"key": "address",
+									"value": "456 New Address St",
+									"type": "text"
+								},
+								{
+									"key": "driverPhoto",
+									"type": "file",
+									"src": "/path/to/new-photo.jpg",
+									"description": "Updated driver's photo"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/drivers/:driverId",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "drivers", ":driverId"],
+							"variable": [
+								{
+									"key": "driverId",
+									"value": "driver-uuid"
+								}
+							]
+						},
+						"description": "Update driver profile information"
+					}
+				}
+			]
+		},
+		{
+			"name": "Vehicle Management",
+			"item": [
+				{
+					"name": "Register Vehicle",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "make",
+									"value": "Toyota",
+									"type": "text"
+								},
+								{
+									"key": "model",
+									"value": "Camry",
+									"type": "text"
+								},
+								{
+									"key": "year",
+									"value": "2022",
+									"type": "text"
+								},
+								{
+									"key": "licensePlate",
+									"value": "ABC123",
+									"type": "text"
+								},
+								{
+									"key": "color",
+									"value": "Silver",
+									"type": "text"
+								},
+								{
+									"key": "vehicleType",
+									"value": "SEDAN",
+									"type": "text"
+								},
+								{
+									"key": "registrationDocument",
+									"type": "file",
+									"src": "/path/to/registration.pdf",
+									"description": "Vehicle registration document"
+								},
+								{
+									"key": "insuranceDocument",
+									"type": "file",
+									"src": "/path/to/insurance.pdf",
+									"description": "Vehicle insurance document"
+								},
+								{
+									"key": "vehiclePhotos",
+									"type": "file",
+									"src": ["/path/to/front.jpg", "/path/to/back.jpg", "/path/to/side.jpg"],
+									"description": "Vehicle photos (front, back, sides)"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/vehicles/register",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "vehicles", "register"]
+						},
+						"description": "Register a new vehicle with documents"
+					}
+				},
+				{
+					"name": "Upload Vehicle Documents",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "formdata",
+							"formdata": [
+								{
+									"key": "documentType",
+									"value": "DRIVER_LICENSE",
+									"type": "text"
+								},
+								{
+									"key": "document",
+									"type": "file",
+									"src": "/path/to/license.pdf",
+									"description": "Driver's license document"
+								},
+								{
+									"key": "expiryDate",
+									"value": "2025-12-31",
+									"type": "text"
+								}
+							]
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/vehicles/:vehicleId/documents",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "vehicles", ":vehicleId", "documents"],
+							"variable": [
+								{
+									"key": "vehicleId",
+									"value": "vehicle-uuid"
+								}
+							]
+						},
+						"description": "Upload additional vehicle-related documents"
+					}
+				},
+				{
+					"name": "Assign Vehicle to Driver",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"driverId\": \"driver-uuid\",\n    \"startDate\": \"2024-03-19\",\n    \"endDate\": \"2024-12-31\",\n    \"isPrimaryVehicle\": true\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/vehicles/:vehicleId/assign",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "vehicles", ":vehicleId", "assign"],
+							"variable": [
+								{
+									"key": "vehicleId",
+									"value": "vehicle-uuid"
+								}
+							]
+						},
+						"description": "Assign a vehicle to a driver"
+					}
+				},
+				{
+					"name": "Get Vehicle Details",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/vehicles/:vehicleId",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "vehicles", ":vehicleId"],
+							"variable": [
+								{
+									"key": "vehicleId",
+									"value": "vehicle-uuid"
+								}
+							]
+						},
+						"description": "Get vehicle details including documents and assigned driver"
+					}
+				},
+				{
+					"name": "Get Driver's Vehicles",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{authToken}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/drivers/:driverId/vehicles",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "drivers", ":driverId", "vehicles"],
+							"variable": [
+								{
+									"key": "driverId",
+									"value": "driver-uuid"
+								}
+							]
+						},
+						"description": "Get all vehicles assigned to a driver"
+					}
+				}
+			]
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					""
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					""
+				]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://localhost:3000",
+			"type": "string"
+		},
+		{
+			"key": "authToken",
+			"value": "your-auth-token-here",
+			"type": "string"
+		}
+	]
+} 

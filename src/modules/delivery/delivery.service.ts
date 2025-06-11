@@ -9,6 +9,10 @@ import { User } from "../user/entities/user.entity"
 import { OrderStatus } from "../../common/enums/order-status.enum"
 import { UserRole } from "../../common/enums/user-role.enum"
 import { DriverService } from "../driver/driver.service"
+import { Driver } from "../driver/entities/driver.entity"
+import { DeliveryStatus } from "../../common/enums/delivery-status.enum"
+import { CreateDeliveryDto } from "./dto/create-delivery.dto"
+import { UpdateDeliveryDto } from "./dto/update-delivery.dto"
 
 @Injectable()
 export class DeliveryService {
@@ -20,6 +24,8 @@ export class DeliveryService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly driverService: DriverService,
+    @InjectRepository(Driver)
+    private readonly driverRepository: Repository<Driver>,
   ) {}
 
   async getAvailableOrders(driverId: string, latitude: number, longitude: number, radius = 10) {
@@ -92,8 +98,15 @@ export class DeliveryService {
     const delivery = this.deliveryRepository.create({
       orderId,
       driverId,
+      status: DeliveryStatus.ACCEPTED,
       acceptedAt: new Date(),
+      pickupLatitude: order.pickupLatitude,
+      pickupLongitude: order.pickupLongitude,
+      dropoffLatitude: order.deliveryLatitude,
+      dropoffLongitude: order.deliveryLongitude,
       driverEarnings: this.calculateDriverEarnings(order.finalAmount),
+      destinationProgress: [],
+      isReturnTrip: false,
     });
 
     await this.deliveryRepository.save(delivery);
@@ -120,24 +133,28 @@ export class DeliveryService {
 
     switch (status) {
       case OrderStatus.PICKED_UP:
-        delivery.pickedUpAt = now;
+        delivery.status = DeliveryStatus.PICKED_UP;
+        delivery.pickupTime = now;
         order.status = OrderStatus.PICKED_UP;
         break;
       case OrderStatus.IN_TRANSIT:
-        if (!delivery.pickedUpAt) {
+        if (!delivery.pickupTime) {
           throw new BadRequestException('Order must be picked up first');
         }
+        delivery.status = DeliveryStatus.IN_TRANSIT;
         order.status = OrderStatus.IN_TRANSIT;
         break;
       case OrderStatus.DELIVERED:
-        if (!delivery.pickedUpAt) {
+        if (!delivery.pickupTime) {
           throw new BadRequestException('Order must be picked up first');
         }
-        delivery.deliveredAt = now;
+        delivery.status = DeliveryStatus.COMPLETED;
+        delivery.dropoffTime = now;
         delivery.isCompleted = true;
         order.status = OrderStatus.DELIVERED;
         break;
       case OrderStatus.FAILED:
+        delivery.status = DeliveryStatus.FAILED;
         order.status = OrderStatus.FAILED;
         break;
       default:
@@ -256,5 +273,149 @@ export class DeliveryService {
     // Driver gets 80% of delivery fee (implement your business logic)
     const deliveryFee = orderAmount * 0.15 // 15% delivery fee
     return deliveryFee * 0.8 // Driver gets 80%
+  }
+
+  async create(createDeliveryDto: CreateDeliveryDto): Promise<Delivery> {
+    const order = await this.orderRepository.findOne({
+      where: { id: createDeliveryDto.orderId },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+
+    const driver = await this.driverRepository.findOne({
+      where: { id: createDeliveryDto.driverId },
+    });
+
+    if (!driver) {
+      throw new NotFoundException('Driver not found');
+    }
+
+    const delivery = this.deliveryRepository.create({
+      orderId: createDeliveryDto.orderId,
+      driverId: createDeliveryDto.driverId,
+      status: DeliveryStatus.PENDING,
+      driverEarnings: createDeliveryDto.driverEarnings || 0,
+      pickupLatitude: order.pickupLatitude,
+      pickupLongitude: order.pickupLongitude,
+      dropoffLatitude: order.deliveryLatitude,
+      dropoffLongitude: order.deliveryLongitude,
+      destinationProgress: [],
+      isReturnTrip: createDeliveryDto.isReturnTrip || false,
+    });
+
+    return await this.deliveryRepository.save(delivery);
+  }
+
+  async findOne(id: string): Promise<Delivery> {
+    const delivery = await this.deliveryRepository.findOne({
+      where: { id },
+      relations: ['order', 'driver'],
+    });
+
+    if (!delivery) {
+      throw new NotFoundException('Delivery not found');
+    }
+
+    return delivery;
+  }
+
+  async updateStatus(id: string, status: DeliveryStatus, notes?: string): Promise<Delivery> {
+    const delivery = await this.findOne(id);
+    const now = new Date();
+
+    switch (status) {
+      case DeliveryStatus.ACCEPTED:
+        delivery.status = DeliveryStatus.ACCEPTED;
+        break;
+
+      case DeliveryStatus.PICKED_UP:
+        if (delivery.status !== DeliveryStatus.ACCEPTED) {
+          throw new BadRequestException('Delivery must be accepted first');
+        }
+        delivery.status = DeliveryStatus.PICKED_UP;
+        delivery.pickupTime = now;
+        break;
+
+      case DeliveryStatus.IN_TRANSIT:
+        if (delivery.status !== DeliveryStatus.PICKED_UP) {
+          throw new BadRequestException('Delivery must be picked up first');
+        }
+        delivery.status = DeliveryStatus.IN_TRANSIT;
+        break;
+
+      case DeliveryStatus.COMPLETED:
+        if (delivery.status !== DeliveryStatus.IN_TRANSIT) {
+          throw new BadRequestException('Delivery must be in transit first');
+        }
+        delivery.status = DeliveryStatus.COMPLETED;
+        delivery.dropoffTime = now;
+        break;
+
+      case DeliveryStatus.CANCELLED:
+        if (delivery.status === DeliveryStatus.COMPLETED) {
+          throw new BadRequestException('Cannot cancel completed delivery');
+        }
+        delivery.status = DeliveryStatus.CANCELLED;
+        delivery.cancellationReason = notes;
+        break;
+
+      case DeliveryStatus.FAILED:
+        if (delivery.status === DeliveryStatus.COMPLETED) {
+          throw new BadRequestException('Cannot mark completed delivery as failed');
+        }
+        delivery.status = DeliveryStatus.FAILED;
+        delivery.cancellationReason = notes;
+        break;
+
+      default:
+        throw new BadRequestException('Invalid delivery status');
+    }
+
+    return await this.deliveryRepository.save(delivery);
+  }
+
+  async updateDestinationProgress(id: string, progress: any): Promise<Delivery> {
+    const delivery = await this.findOne(id);
+    delivery.destinationProgress = progress;
+    return await this.deliveryRepository.save(delivery);
+  }
+
+  async updateDriverEarnings(id: string, earnings: number): Promise<Delivery> {
+    const delivery = await this.findOne(id);
+    delivery.driverEarnings = earnings;
+    return await this.deliveryRepository.save(delivery);
+  }
+
+  async findByDriver(driverId: string, page: number = 1, limit: number = 10) {
+    const [deliveries, total] = await this.deliveryRepository.findAndCount({
+      where: { driverId },
+      relations: ['order'],
+      skip: (page - 1) * limit,
+      take: limit,
+      order: { createdAt: 'DESC' },
+    });
+
+    return {
+      deliveries,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
+  async findByOrder(orderId: string): Promise<Delivery> {
+    const delivery = await this.deliveryRepository.findOne({
+      where: { orderId },
+      relations: ['driver'],
+    });
+
+    if (!delivery) {
+      throw new NotFoundException('Delivery not found');
+    }
+
+    return delivery;
   }
 }

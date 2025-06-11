@@ -1,54 +1,123 @@
-import { IsString, IsNumber, IsOptional, IsEnum, IsDate } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
-import { DeliveryType } from '../../../common/enums/delivery-type.enum';
+import { Type } from 'class-transformer'
+import {
+  IsString,
+  IsNumber,
+  IsEnum,
+  IsOptional,
+  IsArray,
+  ValidateNested,
+  IsISO8601,
+  IsBoolean,
+  ArrayMinSize,
+  ArrayMaxSize,
+  Min,
+  Max,
+} from 'class-validator'
+import { ItemType } from '../../../common/enums/item-type.enum'
+import { TripType } from '../../../common/enums/trip-type.enum'
+import { DeliveryType } from '../../../common/enums/delivery-type.enum'
+import { RecipientDto } from './recipient.dto'
+import { Destination } from '../../../common/interfaces/recipient.interface'
+
+export class DestinationDto implements Omit<Destination, 'recipient'> {
+  @IsString()
+  address: string
+
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  latitude: number
+
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  longitude: number
+
+  @IsNumber()
+  @Min(0)
+  order: number
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RecipientDto)
+  recipient?: RecipientDto
+}
 
 export class CreateOrderDto {
-  @ApiProperty({ example: "123 Main St" })
+  @IsEnum(ItemType)
+  itemType: ItemType
+
+  @IsEnum(TripType)
+  tripType: TripType
+
   @IsString()
-  pickupAddress: string;
+  pickupAddress: string
 
-  @ApiProperty({ example: 40.7128 })
   @IsNumber()
-  pickupLatitude: number;
+  @Min(-90)
+  @Max(90)
+  pickupLatitude: number
 
-  @ApiProperty({ example: -74.006 })
   @IsNumber()
-  pickupLongitude: number;
+  @Min(-180)
+  @Max(180)
+  pickupLongitude: number
 
-  @ApiProperty({ example: "456 Park Ave" })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RecipientDto)
+  pickupRecipient?: RecipientDto
+
   @IsString()
-  deliveryAddress: string;
+  deliveryAddress: string
 
-  @ApiProperty({ example: 40.7589 })
   @IsNumber()
-  deliveryLatitude: number;
+  @Min(-90)
+  @Max(90)
+  deliveryLatitude: number
 
-  @ApiProperty({ example: -73.9851 })
   @IsNumber()
-  deliveryLongitude: number;
+  @Min(-180)
+  @Max(180)
+  deliveryLongitude: number
 
-  @ApiProperty({ enum: DeliveryType, example: DeliveryType.STANDARD })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RecipientDto)
+  deliveryRecipient?: RecipientDto
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @ArrayMinSize(0)
+  @ArrayMaxSize(5) // Maximum 5 additional destinations
+  @Type(() => DestinationDto)
+  additionalDestinations?: DestinationDto[]
+
   @IsEnum(DeliveryType)
-  @IsOptional()
-  deliveryType?: DeliveryType;
+  deliveryType: DeliveryType
 
-  @ApiProperty({ example: "2024-03-20T15:00:00Z" })
-  @IsDate()
   @IsOptional()
-  scheduledDateTime?: Date;
+  @IsISO8601()
+  scheduledDateTime?: string
 
-  @ApiProperty({ example: "Fragile items, handle with care" })
+  @IsOptional()
   @IsString()
-  @IsOptional()
-  description?: string;
+  description?: string
 
-  @ApiProperty({ example: "Please ring doorbell twice" })
-  @IsString()
   @IsOptional()
-  customerNotes?: string;
+  @IsString()
+  customerNotes?: string
 
-  @ApiProperty({ example: "PROMO123" })
-  @IsString()
   @IsOptional()
-  promoCode?: string;
+  @IsString()
+  promoCode?: string
+}
+
+export class CreateDriverInitiatedOrderDto extends CreateOrderDto {
+  @IsString()
+  customerId: string
+
+  @IsBoolean()
+  isDriverInitiated: boolean = true
 }

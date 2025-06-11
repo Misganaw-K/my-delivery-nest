@@ -1,6 +1,9 @@
-import { Controller, Post, Put, Body, Headers, UseGuards, Request, Inject, HttpCode, HttpStatus, UnauthorizedException } from "@nestjs/common"
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiHeader } from "@nestjs/swagger"
+import { Controller, Post, Put, Body, Headers, UseGuards, Request, Inject, HttpCode, HttpStatus, UnauthorizedException, UseInterceptors, UploadedFile } from "@nestjs/common"
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiHeader, ApiConsumes } from "@nestjs/swagger"
 import { ThrottlerGuard } from "@nestjs/throttler"
+import { FileInterceptor } from "@nestjs/platform-express"
+import { diskStorage } from "multer"
+import { extname } from "path"
 
 import { AuthService } from "./auth.service"
 import { Public } from "../../common/decorators/public.decorator"
@@ -120,9 +123,10 @@ export class AuthController {
   @Public()
   @Post("customer/complete-registration")
   @ApiBearerAuth('access-token')
+  @ApiConsumes('multipart/form-data')
   @ApiOperation({ 
     summary: "Complete customer registration after OTP verification",
-    description: "Complete the customer profile by adding full name, email, and address. Use the token received from verify-otp endpoint."
+    description: "Complete the customer profile by adding full name, email, address, and optional profile photo. Use the token received from verify-otp endpoint."
   })
   @ApiResponse({ 
     status: 201, 
@@ -137,6 +141,9 @@ export class AuthController {
           fullName: "John Doe",
           email: "john@example.com",
           address: "123 Main St",
+          gender: "MALE",
+          dateOfBirth: "1990-01-01",
+          profileImage: "/uploads/profiles/image.jpg",
           role: "customer",
           isProfileComplete: true
         }
@@ -154,9 +161,28 @@ export class AuthController {
       }
     }
   })
+  @UseInterceptors(FileInterceptor('profileImage', {
+    storage: diskStorage({
+      destination: './uploads/profiles',
+      filename: (req, file, cb) => {
+        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9)
+        cb(null, `${uniqueSuffix}${extname(file.originalname)}`)
+      }
+    }),
+    fileFilter: (req, file, cb) => {
+      if (!file.originalname.match(/\.(jpg|jpeg|png)$/)) {
+        return cb(new Error('Only image files are allowed!'), false)
+      }
+      cb(null, true)
+    },
+    limits: {
+      fileSize: 5 * 1024 * 1024 // 5MB limit
+    }
+  }))
   async completeCustomerRegistration(
     @Body() completeRegistrationDto: CompleteRegistrationDto,
     @Headers('authorization') authorization?: string,
+    @UploadedFile() file?: Express.Multer.File,
   ) {
     if (!authorization) {
       throw new UnauthorizedException('Authorization header is required. Add token from verify-otp response.');
@@ -171,7 +197,12 @@ export class AuthController {
       throw new UnauthorizedException('Token is required. Use token from verify-otp response.');
     }
 
-    return this.authService.completeCustomerRegistration(completeRegistrationDto, token);
+    const registrationData = {
+      ...completeRegistrationDto,
+      profileImage: file ? `/uploads/profiles/${file.filename}` : undefined
+    };
+
+    return this.authService.completeCustomerRegistration(registrationData, token);
   }
 
   // Customer Login

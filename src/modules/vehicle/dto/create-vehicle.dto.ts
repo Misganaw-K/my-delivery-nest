@@ -1,10 +1,17 @@
-import { IsString, IsNumber, IsOptional, IsUrl } from 'class-validator';
+import { IsString, IsNumber, IsEnum, IsOptional, IsUrl } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
+
+enum VehicleType {
+  SEDAN = 'SEDAN',
+  SUV = 'SUV',
+  VAN = 'VAN',
+  TRUCK = 'TRUCK',
+}
 
 export class CreateVehicleDto {
   @ApiProperty({ example: 'car' })
-  @IsString()
-  vehicleType: string;
+  @IsEnum(VehicleType)
+  vehicleType: VehicleType;
 
   @ApiProperty({ example: 'Toyota' })
   @IsString()
@@ -40,4 +47,11 @@ export class CreateVehicleDto {
   @IsUrl()
   @IsOptional()
   insuranceDocument?: string;
+
+  @IsOptional()
+  documents?: {
+    registrationDocument?: string;
+    insuranceDocument?: string;
+    vehiclePhotos?: string[];
+  };
 }

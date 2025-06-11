@@ -5,10 +5,13 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   ManyToOne,
+  OneToMany,
   JoinColumn,
 } from "typeorm"
 import { Driver } from "../../driver/entities/driver.entity"
+import { VehicleType } from "../../../common/enums/vehicle-type.enum"
 import { VehicleStatus } from "../../../common/enums/vehicle-status.enum"
+import { VehicleDocument } from "./vehicle-document.entity"
 
 @Entity("vehicles")
 export class Vehicle {
@@ -16,13 +19,7 @@ export class Vehicle {
   id: string
 
   @Column()
-  driverId: string
-
-  @Column()
-  vehicleType: string // car, motorcycle, bicycle, etc.
-
-  @Column()
-  brand: string
+  make: string
 
   @Column()
   model: string
@@ -36,24 +33,37 @@ export class Vehicle {
   @Column()
   color: string
 
-  @Column({ nullable: true })
-  vehicleImage: string
+  @Column({
+    type: 'enum',
+    enum: VehicleType,
+    default: VehicleType.SEDAN
+  })
+  vehicleType: VehicleType
 
   @Column({ nullable: true })
-  registrationDocument: string
+  driverId: string
 
   @Column({ nullable: true })
-  insuranceDocument: string
+  assignmentStartDate: Date
+
+  @Column({ nullable: true })
+  assignmentEndDate: Date
+
+  @Column({ default: false })
+  isPrimaryVehicle: boolean
 
   @Column({
-    type: "enum",
+    type: 'enum',
     enum: VehicleStatus,
-    default: VehicleStatus.PENDING,
+    default: VehicleStatus.PENDING
   })
   status: VehicleStatus
 
   @Column({ nullable: true })
   rejectionReason: string
+
+  @Column({ nullable: true })
+  suspensionReason: string
 
   @CreateDateColumn()
   createdAt: Date
@@ -68,4 +78,7 @@ export class Vehicle {
   )
   @JoinColumn({ name: "driverId" })
   driver: Driver
+
+  @OneToMany(() => VehicleDocument, document => document.vehicle)
+  documents: VehicleDocument[]
 }

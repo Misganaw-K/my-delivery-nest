@@ -3,17 +3,25 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { DriverController } from './driver.controller';
 import { DriverService } from './driver.service';
 import { Driver } from './entities/driver.entity';
-import { Vehicle } from '../vehicle/entities/vehicle.entity';
 import { User } from '../user/entities/user.entity';
+import { Vehicle } from '../vehicle/entities/vehicle.entity';
 import { Delivery } from '../delivery/entities/delivery.entity';
-import { PasswordService } from '../auth/services/password.service';
+import { VehicleModule } from '../vehicle/vehicle.module';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Driver, User, Vehicle, Delivery]),
+    TypeOrmModule.forFeature([
+      Driver,
+      User,
+      Vehicle,
+      Delivery,
+    ]),
+    VehicleModule,
+    forwardRef(() => AuthModule),
   ],
   controllers: [DriverController],
-  providers: [DriverService, PasswordService],
+  providers: [DriverService],
   exports: [DriverService],
 })
 export class DriverModule {} 

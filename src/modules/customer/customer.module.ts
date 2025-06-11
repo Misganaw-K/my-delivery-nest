@@ -1,5 +1,8 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { MulterModule } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname } from 'path';
 import { Customer } from './entities/customer.entity';
 import { Order } from '../order/entities/order.entity';
 import { CustomerService } from './customer.service';
@@ -12,6 +15,15 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 @Module({
   imports: [
     TypeOrmModule.forFeature([Customer, Order]),
+    MulterModule.register({
+      storage: diskStorage({
+        destination: './uploads/profiles',
+        filename: (req, file, cb) => {
+          const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+          cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
+        },
+      }),
+    }),
     SharedModule,
     forwardRef(() => AuthModule),
   ],

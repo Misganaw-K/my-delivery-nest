@@ -1,5 +1,6 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany } from "typeorm"
 import { Order } from "../../order/entities/order.entity"
+import { Gender } from "../../../common/enums/gender.enum"
 
 @Entity("customers")
 export class Customer {
@@ -14,6 +15,12 @@ export class Customer {
 
   @Column({ nullable: true })
   email: string
+
+  @Column({ type: 'enum', enum: Gender, nullable: true })
+  gender: Gender
+
+  @Column({ type: 'date', nullable: true })
+  dateOfBirth: Date
 
   @Column({ default: false })
   isPhoneVerified: boolean

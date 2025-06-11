@@ -1,11 +1,17 @@
 import { Controller, Get, Patch, Param, Delete, Body, Request, UseGuards, Query, ForbiddenException } from "@nestjs/common"
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from "@nestjs/swagger"
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery, ApiConsumes } from "@nestjs/swagger"
 import { CustomerService } from "./customer.service"
 import { UpdateCustomerDto } from "./dto/update-customer.dto"
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard"
 import { RolesGuard } from "../../common/guards/roles.guard"
 import { Roles } from "../../common/decorators/roles.decorator"
 import { UserRole } from "../../common/enums/user-role.enum"
+import { FileInterceptor } from "@nestjs/platform-express"
+import { diskStorage } from "multer"
+import { extname } from "path"
+import { UploadedFile } from "@nestjs/common"
+import { UpdateCustomerProfileDto } from "./dto/update-customer-profile.dto"
+import { UseInterceptors } from "@nestjs/common"
 
 @ApiTags("Customer Management")
 @Controller("customers")
@@ -68,6 +74,43 @@ export class CustomerController {
   })
   async updateProfile(@Request() req, @Body() updateCustomerDto: UpdateCustomerDto) {
     return this.customerService.update(req.user.id, updateCustomerDto)
+  }
+
+  @Patch("profile/photo")
+  @Roles(UserRole.CUSTOMER)
+  @ApiOperation({ summary: "Update customer profile with photo" })
+  @ApiConsumes('multipart/form-data')
+  @ApiResponse({ status: 200, description: "Profile photo updated successfully" })
+  @ApiResponse({ status: 400, description: "Invalid file type or size" })
+  @ApiResponse({ status: 401, description: "Unauthorized" })
+  @UseInterceptors(FileInterceptor('profileImage', {
+    storage: diskStorage({
+      destination: './uploads/profiles',
+      filename: (req, file, cb) => {
+        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9)
+        cb(null, `${uniqueSuffix}${extname(file.originalname)}`)
+      }
+    }),
+    fileFilter: (req, file, cb) => {
+      if (!file.originalname.match(/\.(jpg|jpeg|png)$/)) {
+        return cb(new Error('Only image files are allowed!'), false)
+      }
+      cb(null, true)
+    },
+    limits: {
+      fileSize: 5 * 1024 * 1024 // 5MB limit
+    }
+  }))
+  async updateProfilePhoto(
+    @Request() req,
+    @UploadedFile() file: Express.Multer.File,
+    @Body() updateCustomerProfileDto: UpdateCustomerProfileDto
+  ) {
+    const profileData = {
+      ...updateCustomerProfileDto,
+      profileImage: file ? `/uploads/profiles/${file.filename}` : undefined
+    }
+    return this.customerService.update(req.user.id, profileData)
   }
 
   @Get()

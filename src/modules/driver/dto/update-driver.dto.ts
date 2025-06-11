@@ -1,49 +1,74 @@
-import { IsString, IsEmail, IsOptional, IsPhoneNumber, IsBoolean, IsNumber } from "class-validator"
-import { ApiProperty } from "@nestjs/swagger"
+import { IsString, IsEmail, IsPhoneNumber, IsOptional, IsDateString, IsBoolean, ValidateNested, IsLatitude, IsLongitude } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { EmergencyContactDto } from './create-driver.dto';
+import { Type } from 'class-transformer';
 
 export class UpdateDriverDto {
-  @ApiProperty({ example: "John Doe" })
-  @IsString()
   @IsOptional()
-  fullName?: string
+  @IsString()
+  @ApiPropertyOptional()
+  firstName?: string;
 
-  @ApiProperty({ example: "john@example.com" })
+  @IsOptional()
+  @IsString()
+  @ApiPropertyOptional()
+  lastName?: string;
+
+  @IsOptional()
+  @IsString()
+  @ApiPropertyOptional()
+  fullName?: string;
+
+  @IsOptional()
   @IsEmail()
-  @IsOptional()
-  email?: string
+  @ApiPropertyOptional()
+  email?: string;
 
-  @ApiProperty({ example: "+1234567890" })
+  @IsOptional()
   @IsPhoneNumber()
-  @IsOptional()
-  phoneNumber?: string
+  @ApiPropertyOptional()
+  phoneNumber?: string;
 
-  @ApiProperty({ example: "123 Main St" })
+  @IsOptional()
+  @IsDateString()
+  @ApiPropertyOptional()
+  dateOfBirth?: string;
+
+  @IsOptional()
   @IsString()
-  @IsOptional()
-  address?: string
+  @ApiPropertyOptional()
+  address?: string;
 
-  @ApiProperty({ example: true })
-  @IsBoolean()
   @IsOptional()
-  isPhoneVerified?: boolean
+  @IsLatitude()
+  @ApiPropertyOptional()
+  latitude?: number;
 
-  @ApiProperty({ example: true })
-  @IsBoolean()
   @IsOptional()
-  isActive?: boolean
+  @IsLongitude()
+  @ApiPropertyOptional()
+  longitude?: number;
 
-  @ApiProperty({ example: "profile.jpg" })
+  @IsOptional()
   @IsString()
-  @IsOptional()
-  profileImage?: string
+  @ApiPropertyOptional()
+  photoPath?: string;
 
-  @ApiProperty({ example: 40.7128 })
-  @IsNumber()
   @IsOptional()
-  latitude?: number
+  @IsBoolean()
+  @ApiPropertyOptional()
+  isActive?: boolean;
 
-  @ApiProperty({ example: -74.0060 })
-  @IsNumber()
   @IsOptional()
-  longitude?: number
+  @IsBoolean()
+  @ApiPropertyOptional()
+  isProfileComplete?: boolean;
+
+  @IsOptional()
+  @ApiPropertyOptional({ type: 'object' })
+  emergencyContact?: {
+    name: string;
+    relationship: string;
+    phoneNumber: string;
+  };
 } 

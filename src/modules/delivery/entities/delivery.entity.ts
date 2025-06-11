@@ -6,96 +6,83 @@ import {
   UpdateDateColumn,
   ManyToOne,
   JoinColumn,
-  OneToOne,
-} from "typeorm"
-import { Driver } from "../../driver/entities/driver.entity"
-import { Order } from "../../order/entities/order.entity"
-import { DeliveryStatus } from "../../../common/enums/delivery-status.enum"
+} from 'typeorm';
+import { Driver } from '../../driver/entities/driver.entity';
+import { Order } from '../../order/entities/order.entity';
+import { DeliveryStatus } from '../../../common/enums/delivery-status.enum';
 
-@Entity("deliveries")
+@Entity('deliveries')
 export class Delivery {
-  @PrimaryGeneratedColumn("uuid")
-  id: string
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
 
   @Column()
-  orderId: string
+  orderId: string;
 
-  @Column({ nullable: true })
-  driverId: string
+  @Column()
+  driverId: string;
 
   @Column({
-    type: "enum",
+    type: 'enum',
     enum: DeliveryStatus,
     default: DeliveryStatus.PENDING
   })
-  status: DeliveryStatus
+  status: DeliveryStatus;
 
-  @Column({ nullable: true })
-  acceptedAt: Date
+  @Column('decimal', { precision: 10, scale: 2, default: 0 })
+  driverEarnings: number;
 
-  @Column({ nullable: true })
-  pickedUpAt: Date
-
-  @Column({ nullable: true })
-  deliveredAt: Date
-
-  @Column("decimal", { precision: 10, scale: 2, nullable: true })
-  driverEarnings: number
-
-  @Column("decimal", { precision: 5, scale: 2, nullable: true })
-  actualDistance: number // in km
-
-  @Column({ nullable: true })
-  actualDuration: number // in minutes
-
-  @Column("decimal", { precision: 10, scale: 8, nullable: true })
-  currentLatitude: number
-
-  @Column("decimal", { precision: 11, scale: 8, nullable: true })
-  currentLongitude: number
-
-  @Column({ nullable: true })
-  deliveryProof: string // image or signature
-
-  @Column("text", { nullable: true })
-  deliveryNotes: string
+  @Column({ type: 'jsonb', nullable: true })
+  destinationProgress: any;
 
   @Column({ default: false })
-  isCompleted: boolean
+  isReturnTrip: boolean;
 
-  // Tracking history stored as JSON
-  @Column("jsonb", { nullable: true })
-  locationHistory: Array<{
-    latitude: number;
-    longitude: number;
-    timestamp: Date;
-  }>
+  @Column({ type: 'decimal', precision: 10, scale: 7, nullable: true })
+  pickupLatitude: number;
 
-  @Column("jsonb", { nullable: true })
-  statusHistory: Array<{
-    status: DeliveryStatus;
-    timestamp: Date;
-    note?: string;
-  }>
+  @Column({ type: 'decimal', precision: 10, scale: 7, nullable: true })
+  pickupLongitude: number;
+
+  @Column({ type: 'decimal', precision: 10, scale: 7, nullable: true })
+  dropoffLatitude: number;
+
+  @Column({ type: 'decimal', precision: 10, scale: 7, nullable: true })
+  dropoffLongitude: number;
+
+  @Column({ type: 'timestamp', nullable: true })
+  acceptedAt: Date;
+
+  @Column({ type: 'timestamp', nullable: true })
+  pickedUpAt: Date;
+
+  @Column({ type: 'timestamp', nullable: true })
+  deliveredAt: Date;
+
+  @Column({ default: false })
+  isCompleted: boolean;
+
+  @Column({ type: 'timestamp', nullable: true })
+  pickupTime: Date;
+
+  @Column({ type: 'timestamp', nullable: true })
+  dropoffTime: Date;
+
+  @Column({ nullable: true })
+  cancellationReason: string;
 
   @CreateDateColumn()
-  createdAt: Date
+  createdAt: Date;
 
   @UpdateDateColumn()
-  updatedAt: Date
+  updatedAt: Date;
 
   // Relations
-  @OneToOne(
-    () => Order,
-    (order) => order.delivery,
-  )
-  @JoinColumn({ name: "orderId" })
-  order: Order
+  @ManyToOne(() => Order)
+  @JoinColumn({ name: 'orderId' })
+  order: Order;
 
-  @ManyToOne(
-    () => Driver,
-    (driver) => driver.deliveries,
-  )
-  @JoinColumn({ name: "driverId" })
-  driver: Driver
+  @ManyToOne(() => Driver)
+  @JoinColumn({ name: 'driverId' })
+  driver: Driver;
 }

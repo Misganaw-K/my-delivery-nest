@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, UseGuards, Query, Request, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, UseGuards, Query, Request, ForbiddenException, BadRequestException, UseInterceptors, UploadedFile } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { DriverService } from './driver.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -7,10 +7,14 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { UpdateDriverDto } from './dto/update-driver.dto';
 import { CreateDriverDto } from './dto/create-driver.dto';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname } from 'path';
+import { AuthGuard } from '@nestjs/passport';
 
 @ApiTags('Driver Management')
 @Controller('drivers')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, AuthGuard('jwt'))
 @ApiBearerAuth()
 export class DriverController {
   constructor(
@@ -22,9 +26,36 @@ export class DriverController {
   @ApiOperation({ summary: 'Register a new driver with vehicle (Admin only)' })
   @ApiResponse({ status: 201, description: 'Driver and vehicle registered successfully' })
   @ApiResponse({ status: 400, description: 'Bad request - validation error or duplicate entry' })
-  async register(@Body() createDriverDto: CreateDriverDto) {
+  @UseInterceptors(
+    FileInterceptor('driverPhoto', {
+      storage: diskStorage({
+        destination: './uploads/drivers',
+        filename: (req, file, cb) => {
+          const randomName = Array(32)
+            .fill(null)
+            .map(() => Math.round(Math.random() * 16).toString(16))
+            .join('');
+          return cb(null, `${randomName}${extname(file.originalname)}`);
+        },
+      }),
+      fileFilter: (req, file, cb) => {
+        if (!file.originalname.match(/\.(jpg|jpeg|png)$/)) {
+          return cb(new Error('Only image files are allowed!'), false);
+        }
+        cb(null, true);
+      },
+      limits: {
+        fileSize: 5 * 1024 * 1024, // 5MB limit
+      },
+    }),
+  )
+  async registerDriver(
+    @Body() createDriverDto: CreateDriverDto,
+    @UploadedFile() driverPhoto: Express.Multer.File,
+  ) {
+    const photoPath = driverPhoto ? driverPhoto.path : null;
     try {
-      return await this.driverService.createDriver(createDriverDto);
+      return await this.driverService.createDriver({ ...createDriverDto, photoPath });
     } catch (error) {
       if (error instanceof BadRequestException) {
         throw error;
@@ -58,8 +89,27 @@ export class DriverController {
   @Roles(UserRole.DRIVER)
   @ApiOperation({ summary: "Update driver's own profile" })
   @ApiResponse({ status: 200, description: "Profile updated successfully" })
-  async updateProfile(@Request() req, @Body() updateDriverDto: UpdateDriverDto) {
-    return this.driverService.update(req.user.id, updateDriverDto);
+  @UseInterceptors(
+    FileInterceptor('driverPhoto', {
+      storage: diskStorage({
+        destination: './uploads/drivers',
+        filename: (req, file, cb) => {
+          const randomName = Array(32)
+            .fill(null)
+            .map(() => Math.round(Math.random() * 16).toString(16))
+            .join('');
+          return cb(null, `${randomName}${extname(file.originalname)}`);
+        },
+      }),
+    }),
+  )
+  async updateProfile(
+    @Request() req,
+    @Body() updateDriverDto: UpdateDriverDto,
+    @UploadedFile() driverPhoto: Express.Multer.File,
+  ) {
+    const photoPath = driverPhoto ? driverPhoto.path : null;
+    return this.driverService.update(req.user.id, { ...updateDriverDto, photoPath });
   }
 
   @Get()
@@ -91,16 +141,32 @@ export class DriverController {
   @Roles(UserRole.ADMIN, UserRole.DRIVER)
   @ApiOperation({ summary: 'Update driver (Admin & Driver)' })
   @ApiResponse({ status: 200, description: 'Driver has been updated.' })
+  @UseInterceptors(
+    FileInterceptor('driverPhoto', {
+      storage: diskStorage({
+        destination: './uploads/drivers',
+        filename: (req, file, cb) => {
+          const randomName = Array(32)
+            .fill(null)
+            .map(() => Math.round(Math.random() * 16).toString(16))
+            .join('');
+          return cb(null, `${randomName}${extname(file.originalname)}`);
+        },
+      }),
+    }),
+  )
   async update(
     @Param('id') id: string, 
     @Body() updateDriverDto: UpdateDriverDto,
-    @Request() req
+    @Request() req,
+    @UploadedFile() driverPhoto: Express.Multer.File,
   ) {
     // Drivers can only update their own profile
     if (req.user.role === UserRole.DRIVER && req.user.id !== id) {
       throw new ForbiddenException("You can only update your own profile");
     }
-    return this.driverService.update(id, updateDriverDto);
+    const photoPath = driverPhoto ? driverPhoto.path : null;
+    return this.driverService.update(id, { ...updateDriverDto, photoPath });
   }
 
   @Delete(':id')

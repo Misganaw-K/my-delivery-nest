@@ -5,6 +5,7 @@ import { PasswordReset } from "../modules/auth/entities/password-reset.entity"
 import { Customer } from "../modules/customer/entities/customer.entity"
 import { Driver } from "../modules/driver/entities/driver.entity"
 import { Vehicle } from "../modules/vehicle/entities/vehicle.entity"
+import { VehicleDocument } from "../modules/vehicle/entities/vehicle-document.entity"
 import { Order } from "../modules/order/entities/order.entity"
 import { Delivery } from "../modules/delivery/entities/delivery.entity"
 
@@ -14,7 +15,7 @@ export const databaseConfig: TypeOrmModuleOptions = {
   port: parseInt(process.env.DB_PORT) || 5432,
   username: process.env.DB_USERNAME || "postgres",
   password: process.env.DB_PASSWORD || "postgres",
-  database: process.env.DB_NAME || "shega_delivery",
+  database: process.env.DB_NAME || "delivery_app",
   entities: [
     User,
     OtpVerification,
@@ -22,6 +23,7 @@ export const databaseConfig: TypeOrmModuleOptions = {
     Customer,
     Driver,
     Vehicle,
+    VehicleDocument,
     Order,
     Delivery
   ],

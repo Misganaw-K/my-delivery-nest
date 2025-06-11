@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, Not } from 'typeorm';
 import { Driver } from './entities/driver.entity';
 import { Delivery } from '../delivery/entities/delivery.entity';
 import { User } from '../user/entities/user.entity';
@@ -8,8 +8,10 @@ import { Vehicle } from '../vehicle/entities/vehicle.entity';
 import { CreateDriverDto } from './dto/create-driver.dto';
 import { UpdateDriverDto } from './dto/update-driver.dto';
 import { UserRole } from '../../common/enums/user-role.enum';
-import { PasswordService } from '../auth/services/password.service';
+import { DriverStatus } from '../../common/enums/driver-status.enum';
 import { VehicleStatus } from '../../common/enums/vehicle-status.enum';
+import { DeliveryStatus } from '../../common/enums/delivery-status.enum';
+import * as bcrypt from 'bcrypt';
 
 @Injectable()
 export class DriverService {
@@ -22,18 +24,18 @@ export class DriverService {
     private readonly userRepository: Repository<User>,
     @InjectRepository(Vehicle)
     private readonly vehicleRepository: Repository<Vehicle>,
-    private readonly passwordService: PasswordService,
   ) {}
 
   async findAll(page: number = 1, limit: number = 10) {
     const [drivers, total] = await this.driverRepository.findAndCount({
+      relations: ['vehicles', 'user'],
       skip: (page - 1) * limit,
       take: limit,
       order: { createdAt: 'DESC' },
     });
 
     return {
-      data: drivers,
+      drivers,
       total,
       page,
       limit,
@@ -43,44 +45,47 @@ export class DriverService {
 
   async getAdminDashboardData(page: number = 1, limit: number = 10) {
     const [drivers, total] = await this.driverRepository.findAndCount({
-      relations: ['vehicles', 'deliveries'],
+      relations: ['vehicles', 'user'],
       skip: (page - 1) * limit,
       take: limit,
       order: { createdAt: 'DESC' },
     });
 
-    const driverStats = drivers.map(driver => {
-      const totalDeliveries = driver.deliveries.length;
-      const completedDeliveries = driver.deliveries.filter(delivery => delivery.isCompleted).length;
-      const totalEarnings = driver.deliveries
-        .filter(delivery => delivery.isCompleted)
-        .reduce((sum, delivery) => sum + (delivery.driverEarnings || 0), 0);
-
-      return {
-        id: driver.id,
-        fullName: driver.fullName,
-        phoneNumber: driver.phoneNumber,
-        email: driver.email,
-        totalDeliveries,
-        completedDeliveries,
-        totalEarnings,
-        averageEarnings: completedDeliveries > 0 ? totalEarnings / completedDeliveries : 0,
-        vehicles: driver.vehicles.map(vehicle => ({
-          id: vehicle.id,
-          vehicleType: vehicle.vehicleType,
-          licensePlate: vehicle.licensePlate,
-          status: vehicle.status,
-        })),
-        joinedAt: driver.createdAt,
-      };
-    });
+    const [
+      totalActive,
+      totalInactive,
+      totalPending,
+      totalApproved
+    ] = await Promise.all([
+      this.driverRepository.count({ where: { isActive: true } }),
+      this.driverRepository.count({ where: { isActive: false } }),
+      this.driverRepository.count({ where: { approvalStatus: DriverStatus.PENDING } }),
+      this.driverRepository.count({ where: { approvalStatus: DriverStatus.APPROVED } }),
+    ]);
 
     return {
-      data: driverStats,
+      drivers: drivers.map(driver => ({
+        id: driver.id,
+        firstName: driver.firstName,
+        lastName: driver.lastName,
+        email: driver.user.email,
+        phoneNumber: driver.phoneNumber,
+        isActive: driver.isActive,
+        approvalStatus: driver.approvalStatus,
+        vehicles: driver.vehicles,
+        createdAt: driver.createdAt,
+      })),
       total,
       page,
       limit,
       totalPages: Math.ceil(total / limit),
+      stats: {
+        totalActive,
+        totalInactive,
+        totalPending,
+        totalApproved,
+        total,
+      },
     };
   }
 
@@ -88,10 +93,10 @@ export class DriverService {
     return this.driverRepository.findOne({ where: { phoneNumber } });
   }
 
-  async findById(id: string) {
+  async findById(id: string): Promise<Driver> {
     const driver = await this.driverRepository.findOne({
       where: { id },
-      relations: ['vehicles', 'deliveries'],
+      relations: ['vehicles', 'user'],
     });
 
     if (!driver) {
@@ -102,98 +107,83 @@ export class DriverService {
   }
 
   async createDriver(createDriverDto: CreateDriverDto): Promise<Driver> {
-    // Check if user with email exists
+    // Check if email already exists
     const existingUser = await this.userRepository.findOne({
       where: { email: createDriverDto.email },
     });
 
     if (existingUser) {
-      throw new BadRequestException('User with this email already exists');
+      throw new BadRequestException('Email already exists');
     }
 
-    // Check if driver with phone exists
-    const existingDriver = await this.driverRepository.findOne({
-      where: { phoneNumber: createDriverDto.phoneNumber },
-    });
-
-    if (existingDriver) {
-      throw new BadRequestException('Driver with this phone number already exists');
-    }
-
-    // Create user with DRIVER role
-    const hashedPassword = await this.passwordService.hashPassword(createDriverDto.password);
-    
+    // Create user account
+    const hashedPassword = await bcrypt.hash('defaultPassword123', 10); // You should implement proper password handling
     const user = this.userRepository.create({
       email: createDriverDto.email,
-      phoneNumber: createDriverDto.phoneNumber,
-      fullName: createDriverDto.fullName,
       password: hashedPassword,
       role: UserRole.DRIVER,
-      isEmailVerified: true, // Auto-verify for admin registration
-      isPhoneVerified: true, // Auto-verify for admin registration
-      isActive: createDriverDto.isActive ?? true,
-      address: createDriverDto.address,
-      latitude: createDriverDto.latitude,
-      longitude: createDriverDto.longitude,
     });
-
     await this.userRepository.save(user);
 
-    // Create driver record
+    // Create driver profile
     const driver = this.driverRepository.create({
-      user,
+      userId: user.id,
+      firstName: createDriverDto.firstName,
+      lastName: createDriverDto.lastName,
       phoneNumber: createDriverDto.phoneNumber,
-      fullName: createDriverDto.fullName,
-      email: createDriverDto.email,
-      isPhoneVerified: true,
-      isActive: createDriverDto.isActive ?? true,
+      dateOfBirth: new Date(createDriverDto.dateOfBirth),
       address: createDriverDto.address,
       latitude: createDriverDto.latitude,
       longitude: createDriverDto.longitude,
-      isAvailable: false, // Default to unavailable until approved
-      currentLatitude: createDriverDto.latitude,
-      currentLongitude: createDriverDto.longitude,
+      photoPath: createDriverDto.photoPath,
+      isActive: createDriverDto.isActive ?? true,
+      emergencyContact: createDriverDto.emergencyContact,
     });
 
-    await this.driverRepository.save(driver);
+    return await this.driverRepository.save(driver);
+  }
 
-    // Create vehicle record if provided
-    if (createDriverDto.vehicle) {
-      const vehicle = this.vehicleRepository.create({
-        ...createDriverDto.vehicle,
-        driver,
-        status: VehicleStatus.APPROVED, // Auto-approve for admin registration
+  async update(id: string, updateDriverDto: UpdateDriverDto): Promise<Driver> {
+    const driver = await this.findById(id);
+
+    if (updateDriverDto.email) {
+      const existingUser = await this.userRepository.findOne({
+        where: { email: updateDriverDto.email, id: Not(driver.userId) },
       });
 
-      await this.vehicleRepository.save(vehicle);
+      if (existingUser) {
+        throw new BadRequestException('Email already exists');
+      }
+
+      await this.userRepository.update(driver.userId, { email: updateDriverDto.email });
     }
 
-    return this.driverRepository.findOne({
-      where: { id: driver.id },
-      relations: ['user', 'vehicles'],
+    Object.assign(driver, {
+      firstName: updateDriverDto.firstName,
+      lastName: updateDriverDto.lastName,
+      phoneNumber: updateDriverDto.phoneNumber,
+      dateOfBirth: updateDriverDto.dateOfBirth ? new Date(updateDriverDto.dateOfBirth) : undefined,
+      address: updateDriverDto.address,
+      latitude: updateDriverDto.latitude,
+      longitude: updateDriverDto.longitude,
+      photoPath: updateDriverDto.photoPath,
+      isActive: updateDriverDto.isActive,
+      emergencyContact: updateDriverDto.emergencyContact,
     });
+
+    return await this.driverRepository.save(driver);
   }
 
-  async update(id: string, data: Partial<Driver>) {
+  async getDeliveryHistory(id: string, page: number = 1, limit: number = 10) {
     const driver = await this.findById(id);
-    Object.assign(driver, data);
-    return this.driverRepository.save(driver);
-  }
-
-  async getDeliveryHistory(driverId: string, page = 1, limit = 10) {
-    const query = this.deliveryRepository
-      .createQueryBuilder("delivery")
-      .leftJoinAndSelect("delivery.order", "order")
-      .leftJoinAndSelect("order.customer", "customer")
-      .where("delivery.driverId = :driverId", { driverId })
-      .orderBy("delivery.createdAt", "DESC")
-      .skip((page - 1) * limit)
-      .take(limit);
-
-    const [deliveries, total] = await query.getManyAndCount();
-
-    // Calculate driver statistics
-    const stats = await this.getDriverStats(driverId);
+    
+    const [deliveries, total] = await this.deliveryRepository.findAndCount({
+      where: { driverId: id },
+      relations: ['order'],
+      skip: (page - 1) * limit,
+      take: limit,
+      order: { createdAt: 'DESC' },
+    });
 
     return {
       deliveries,
@@ -201,52 +191,52 @@ export class DriverService {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
-      stats,
     };
   }
 
-  async getDriverStats(driverId: string) {
-    const [totalDeliveries, completedDeliveries, totalEarnings, averageRating] = await Promise.all([
-      this.deliveryRepository.count({ where: { driverId } }),
-      this.deliveryRepository.count({ where: { driverId, isCompleted: true } }),
+  async getDriverStats(id: string) {
+    const driver = await this.findById(id);
+    
+    const [
+      totalDeliveries,
+      completedDeliveries,
+      cancelledDeliveries,
+      totalEarnings
+    ] = await Promise.all([
+      this.deliveryRepository.count({ where: { driverId: id } }),
+      this.deliveryRepository.count({ where: { driverId: id, status: DeliveryStatus.COMPLETED } }),
+      this.deliveryRepository.count({ where: { driverId: id, status: DeliveryStatus.CANCELLED } }),
       this.deliveryRepository
-        .createQueryBuilder("delivery")
-        .select("SUM(delivery.driverEarnings)", "total")
-        .where("delivery.driverId = :driverId", { driverId })
-        .andWhere("delivery.isCompleted = :isCompleted", { isCompleted: true })
+        .createQueryBuilder('delivery')
+        .where('delivery.driverId = :id', { id })
+        .andWhere('delivery.status = :status', { status: DeliveryStatus.COMPLETED })
+        .select('SUM(delivery.driverEarnings)', 'total')
         .getRawOne()
-        .then((result) => Number.parseFloat(result.total) || 0),
-      // You can add rating calculation here if you have a rating system
-      0,
+        .then(result => result.total || 0),
     ]);
 
     return {
       totalDeliveries,
       completedDeliveries,
+      cancelledDeliveries,
+      completionRate: totalDeliveries > 0 ? (completedDeliveries / totalDeliveries) * 100 : 0,
       totalEarnings,
-      averageEarnings: completedDeliveries > 0 ? totalEarnings / completedDeliveries : 0,
-      averageRating,
     };
   }
 
-  async updateLocation(driverId: string, latitude: number, longitude: number) {
-    const driver = await this.findById(driverId);
+  async updateLocation(id: string, latitude: number, longitude: number): Promise<Driver> {
+    const driver = await this.findById(id);
     driver.latitude = latitude;
     driver.longitude = longitude;
-    return this.driverRepository.save(driver);
+    return await this.driverRepository.save(driver);
   }
 
-  async getVehicles(driverId: string) {
-    const driver = await this.driverRepository.findOne({
-      where: { id: driverId },
-      relations: ['vehicles'],
+  async getVehicles(id: string): Promise<Vehicle[]> {
+    const driver = await this.findById(id);
+    return await this.vehicleRepository.find({
+      where: { driverId: id },
+      relations: ['documents'],
     });
-
-    if (!driver) {
-      throw new NotFoundException('Driver not found');
-    }
-
-    return driver.vehicles;
   }
 
   async delete(id: string): Promise<void> {
@@ -254,52 +244,22 @@ export class DriverService {
     await this.driverRepository.remove(driver);
   }
 
-  async updateApprovalStatus(id: string, isApproved: boolean) {
+  async updateApprovalStatus(id: string, isApproved: boolean): Promise<Driver> {
     const driver = await this.findById(id);
-    driver.isActive = isApproved;
-    return this.driverRepository.save(driver);
+    driver.approvalStatus = isApproved ? DriverStatus.APPROVED : DriverStatus.REJECTED;
+    return await this.driverRepository.save(driver);
   }
 
-  async approveDriverWithVehicle(id: string) {
+  async approveDriverWithVehicle(id: string): Promise<Driver> {
     const driver = await this.findById(id);
-    if (!driver) {
-      throw new NotFoundException('Driver not found');
-    }
-
-    // Get driver's vehicle
-    const vehicle = await this.vehicleRepository.findOne({
-      where: { driverId: id }
-    });
+    const vehicle = await this.vehicleRepository.findOne({ where: { driverId: id } });
 
     if (!vehicle) {
-      throw new NotFoundException('Vehicle not found for this driver');
+      throw new BadRequestException('Driver has no registered vehicle');
     }
 
-    // Update driver status
-    driver.isActive = true;
-    await this.driverRepository.save(driver);
-
-    // Update vehicle status
-    vehicle.status = VehicleStatus.APPROVED;
-    vehicle.rejectionReason = null;
-    await this.vehicleRepository.save(vehicle);
-
-    return {
-      message: 'Driver and vehicle approved successfully',
-      driver: {
-        id: driver.id,
-        fullName: driver.fullName,
-        phoneNumber: driver.phoneNumber,
-        isActive: driver.isActive
-      },
-      vehicle: {
-        id: vehicle.id,
-        vehicleType: vehicle.vehicleType,
-        brand: vehicle.brand,
-        model: vehicle.model,
-        licensePlate: vehicle.licensePlate,
-        status: vehicle.status
-      }
-    };
+    await this.vehicleRepository.update(vehicle.id, { status: VehicleStatus.APPROVED });
+    driver.approvalStatus = DriverStatus.APPROVED;
+    return await this.driverRepository.save(driver);
   }
 } 

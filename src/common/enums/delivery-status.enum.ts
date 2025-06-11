@@ -1,9 +1,9 @@
 export enum DeliveryStatus {
-  PENDING = "pending",
-  ACCEPTED = "accepted",
-  PICKED_UP = "picked_up",
-  IN_TRANSIT = "in_transit",
-  DELIVERED = "delivered",
-  CANCELLED = "cancelled",
-  FAILED = "failed"
+  PENDING = 'PENDING',
+  ACCEPTED = 'ACCEPTED',
+  PICKED_UP = 'PICKED_UP',
+  IN_TRANSIT = 'IN_TRANSIT',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+  FAILED = 'FAILED',
 } 

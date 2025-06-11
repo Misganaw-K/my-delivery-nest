@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common"
+import { Module, forwardRef } from "@nestjs/common"
 import { JwtModule } from "@nestjs/jwt"
 import { PassportModule } from "@nestjs/passport"
 import { TypeOrmModule } from "@nestjs/typeorm"
@@ -35,9 +35,9 @@ import { UserModule } from "../user/user.module"
       }),
       inject: [ConfigService],
     }),
-    UserModule,
-    CustomerModule,
-    DriverModule,
+    forwardRef(() => UserModule),
+    forwardRef(() => CustomerModule),
+    forwardRef(() => DriverModule),
     SharedModule,
   ],
   controllers: [AuthController],

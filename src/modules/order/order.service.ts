@@ -8,6 +8,7 @@ import { OrderStatus } from '../../common/enums/order-status.enum';
 import { DeliveryType } from '../../common/enums/delivery-type.enum';
 import { CustomerService } from '../customer/customer.service';
 import { DriverService } from '../driver/driver.service';
+import { DeliveryStatus } from '../../common/enums/delivery-status.enum';
 
 @Injectable()
 export class OrderService {
@@ -34,17 +35,53 @@ export class OrderService {
       createOrderDto.deliveryLongitude,
     );
 
-    // Calculate amount based on distance and delivery type
-    const amount = this.calculateOrderAmount(estimatedDistance, createOrderDto.deliveryType);
+    // Calculate additional distances if there are multiple destinations
+    let totalDistance = estimatedDistance;
+    if (createOrderDto.additionalDestinations && createOrderDto.additionalDestinations.length > 0) {
+      let lastLat = createOrderDto.deliveryLatitude;
+      let lastLng = createOrderDto.deliveryLongitude;
+
+      // Sort destinations by order
+      const sortedDestinations = [...createOrderDto.additionalDestinations].sort((a, b) => a.order - b.order);
+
+      for (const dest of sortedDestinations) {
+        const segmentDistance = this.calculateDistance(
+          lastLat,
+          lastLng,
+          dest.latitude,
+          dest.longitude,
+        );
+        totalDistance += segmentDistance;
+        lastLat = dest.latitude;
+        lastLng = dest.longitude;
+      }
+
+      // If it's a round trip, add return distance
+      if (createOrderDto.tripType === 'ROUND_TRIP') {
+        const returnDistance = this.calculateDistance(
+          lastLat,
+          lastLng,
+          createOrderDto.pickupLatitude,
+          createOrderDto.pickupLongitude,
+        );
+        totalDistance += returnDistance;
+      }
+    } else if (createOrderDto.tripType === 'ROUND_TRIP') {
+      // For simple round trip without additional destinations
+      totalDistance *= 2;
+    }
+
+    // Calculate amount based on total distance and delivery type
+    const amount = this.calculateOrderAmount(totalDistance, createOrderDto.deliveryType);
 
     const order = this.orderRepository.create({
       ...createOrderDto,
       customerId,
       amount,
       finalAmount: amount, // Will be updated if promo code is applied
-      estimatedDistance,
-      estimatedDuration: Math.round(estimatedDistance * 3), // Rough estimate: 3 minutes per km
-      status: OrderStatus.PENDING, // Order is immediately available for drivers
+      estimatedDistance: totalDistance,
+      estimatedDuration: Math.round(totalDistance * 3), // Rough estimate: 3 minutes per km
+      status: OrderStatus.PENDING,
     });
 
     // Apply promo code if provided
@@ -65,17 +102,19 @@ export class OrderService {
     const query = this.orderRepository
       .createQueryBuilder('order')
       .where('order.customerId = :customerId', { customerId })
+      .leftJoinAndSelect('order.customer', 'customer')
       .leftJoinAndSelect('order.delivery', 'delivery')
       .leftJoinAndSelect('delivery.driver', 'driver')
       .orderBy('order.createdAt', 'DESC');
 
-    if (status) {
+    if (status && status !== 'ALL') {
       query.andWhere('order.status = :status', { status });
     }
 
-    query.skip((page - 1) * limit).take(limit);
-
-    const [orders, total] = await query.getManyAndCount();
+    const [orders, total] = await query
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
 
     return {
       orders,
@@ -91,6 +130,7 @@ export class OrderService {
   async getOrderById(orderId: string, userId: string) {
     const order = await this.orderRepository
       .createQueryBuilder('order')
+      .leftJoinAndSelect('order.customer', 'customer')
       .leftJoinAndSelect('order.delivery', 'delivery')
       .leftJoinAndSelect('delivery.driver', 'driver')
       .where('order.id = :orderId', { orderId })
@@ -102,6 +142,75 @@ export class OrderService {
     }
 
     return order;
+  }
+
+  async getAllOrders(filterDto: any) {
+    const { status, startDate, endDate, page = 1, limit = 10 } = filterDto;
+
+    const query = this.orderRepository
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.customer', 'customer')
+      .leftJoinAndSelect('order.delivery', 'delivery')
+      .leftJoinAndSelect('delivery.driver', 'driver')
+      .orderBy('order.createdAt', 'DESC');
+
+    if (status && status !== 'ALL') {
+      query.andWhere('order.status = :status', { status });
+    }
+
+    if (startDate) {
+      query.andWhere('order.createdAt >= :startDate', { startDate: new Date(startDate) });
+    }
+
+    if (endDate) {
+      query.andWhere('order.createdAt <= :endDate', { endDate: new Date(endDate) });
+    }
+
+    const [orders, total] = await query
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      orders,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  async getDriverOrders(driverId: string, filterDto: any) {
+    const { status, page = 1, limit = 10 } = filterDto;
+
+    const query = this.orderRepository
+      .createQueryBuilder('order')
+      .innerJoin('order.delivery', 'delivery', 'delivery.driverId = :driverId', { driverId })
+      .leftJoinAndSelect('order.customer', 'customer')
+      .leftJoinAndSelect('order.delivery', 'deliveryDetails')
+      .leftJoinAndSelect('deliveryDetails.driver', 'driver')
+      .orderBy('order.createdAt', 'DESC');
+
+    if (status && status !== 'ALL') {
+      query.andWhere('order.status = :status', { status });
+    }
+
+    const [orders, total] = await query
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      orders,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
   }
 
   async cancelOrder(orderId: string, customerId: string) {
@@ -153,7 +262,14 @@ export class OrderService {
     const delivery = this.deliveryRepository.create({
       orderId,
       driverId,
-      acceptedAt: new Date(),
+      status: DeliveryStatus.ACCEPTED,
+      pickupLatitude: order.pickupLatitude,
+      pickupLongitude: order.pickupLongitude,
+      dropoffLatitude: order.deliveryLatitude,
+      dropoffLongitude: order.deliveryLongitude,
+      destinationProgress: [],
+      isReturnTrip: false,
+      driverEarnings: this.calculateDriverEarnings(order.finalAmount),
     });
 
     await this.deliveryRepository.save(delivery);
@@ -213,6 +329,47 @@ export class OrderService {
     return this.orderRepository.save(order);
   }
 
+  async assignDriver(orderId: string, driverId: string): Promise<Order> {
+    const order = await this.orderRepository.findOne({
+      where: { id: orderId }
+    });
+
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+
+    const driver = await this.driverService.findById(driverId);
+
+    if (!driver) {
+      throw new NotFoundException('Driver not found');
+    }
+
+    if (order.status !== OrderStatus.PENDING) {
+      throw new BadRequestException('Order is not in pending state');
+    }
+
+    order.driverId = driverId;
+    order.status = OrderStatus.ACCEPTED;
+    await this.orderRepository.save(order);
+
+    // Create delivery record
+    await this.deliveryRepository.save(
+      this.deliveryRepository.create({
+        orderId,
+        driverId,
+        status: DeliveryStatus.PENDING,
+        pickupLatitude: order.pickupLatitude,
+        pickupLongitude: order.pickupLongitude,
+        dropoffLatitude: order.deliveryLatitude,
+        dropoffLongitude: order.deliveryLongitude,
+        destinationProgress: [],
+        isReturnTrip: false,
+      })
+    );
+
+    return order;
+  }
+
   private calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 6371; // Earth's radius in km
     const dLat = this.deg2rad(lat2 - lat1);
@@ -247,5 +404,11 @@ export class OrderService {
     }
     
     return Math.round(amount * 100) / 100; // Round to 2 decimal places
+  }
+
+  private calculateDriverEarnings(amount: number): number {
+    // Implement the logic to calculate driver earnings based on the order amount
+    // This is a placeholder and should be replaced with the actual implementation
+    return amount * 0.8; // Placeholder calculation
   }
 }

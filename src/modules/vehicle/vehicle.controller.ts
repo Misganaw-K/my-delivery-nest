@@ -1,5 +1,9 @@
-import { Controller, Get, Post, Put, Body, Param, Query, UseGuards, Request, Inject, BadRequestException } from "@nestjs/common"
+import { Controller, Get, Post, Put, Body, Param, Query, UseGuards, Request, Inject, BadRequestException, UseInterceptors, UploadedFiles } from "@nestjs/common"
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from "@nestjs/swagger"
+import { FileFieldsInterceptor } from '@nestjs/platform-express'
+import { AuthGuard } from '@nestjs/passport'
+import { diskStorage } from 'multer'
+import { extname } from 'path'
 
 import { VehicleService } from "./vehicle.service"
 import { CreateVehicleDto } from "./dto/create-vehicle.dto"
@@ -10,6 +14,8 @@ import { RolesGuard } from "../../common/guards/roles.guard"
 import { Roles } from "../../common/decorators/roles.decorator"
 import { UserRole } from "../../common/enums/user-role.enum"
 import { VehicleStatus } from "../../common/enums/vehicle-status.enum"
+import { AssignVehicleDto } from './dto/assign-vehicle.dto'
+import { UploadVehicleDocumentDto } from './dto/upload-vehicle-document.dto'
 
 @ApiTags("Vehicles")
 @Controller("vehicles")
@@ -35,11 +41,12 @@ export class VehicleController {
   }
 
   @Post()
-  @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: "Register a new vehicle (Driver)" })
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Register a new vehicle (Admin only)" })
   @ApiResponse({ status: 201, description: "Vehicle registered successfully" })
-  async createVehicle(@Body() createVehicleDto: CreateVehicleDto, @Request() req) {
-    return this.vehicleService.createVehicle(createVehicleDto, req.user.id);
+  async createVehicle(@Body() createVehicleDto: CreateVehicleDto) {
+    return this.vehicleService.createVehicle(createVehicleDto);
   }
 
   @Post('admin/register')
@@ -103,5 +110,122 @@ export class VehicleController {
   @ApiResponse({ status: 200, description: "Vehicle suspended successfully" })
   async suspendVehicle(@Param('id') id: string, @Body() body: { reason: string }) {
     return this.vehicleService.suspendVehicle(id, body.reason)
+  }
+
+  @Post('register')
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [
+        { name: 'registrationDocument', maxCount: 1 },
+        { name: 'insuranceDocument', maxCount: 1 },
+        { name: 'vehiclePhotos', maxCount: 4 },
+      ],
+      {
+        storage: diskStorage({
+          destination: './uploads/vehicles',
+          filename: (req, file, cb) => {
+            const randomName = Array(32)
+              .fill(null)
+              .map(() => Math.round(Math.random() * 16).toString(16))
+              .join('');
+            return cb(null, `${randomName}${extname(file.originalname)}`);
+          },
+        }),
+        fileFilter: (req, file, cb) => {
+          if (file.fieldname === 'vehiclePhotos') {
+            if (!file.originalname.match(/\.(jpg|jpeg|png)$/)) {
+              return cb(new Error('Only image files are allowed for photos!'), false);
+            }
+          } else {
+            if (!file.originalname.match(/\.(pdf|jpg|jpeg|png)$/)) {
+              return cb(new Error('Only PDF and image files are allowed for documents!'), false);
+            }
+          }
+          cb(null, true);
+        },
+        limits: {
+          fileSize: 5 * 1024 * 1024, // 5MB limit per file
+        },
+      },
+    ),
+  )
+  async registerVehicle(
+    @Body() createVehicleDto: CreateVehicleDto,
+    @UploadedFiles()
+    files: {
+      registrationDocument?: Express.Multer.File[];
+      insuranceDocument?: Express.Multer.File[];
+      vehiclePhotos?: Express.Multer.File[];
+    },
+  ) {
+    const documents = {
+      registrationDocument: files.registrationDocument?.[0]?.path,
+      insuranceDocument: files.insuranceDocument?.[0]?.path,
+      vehiclePhotos: files.vehiclePhotos?.map(photo => photo.path),
+    };
+
+    return this.vehicleService.createVehicle({ ...createVehicleDto, documents });
+  }
+
+  @Post(':id/documents')
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [
+        { name: 'document', maxCount: 1 },
+      ],
+      {
+        storage: diskStorage({
+          destination: './uploads/vehicle-documents',
+          filename: (req, file, cb) => {
+            const randomName = Array(32)
+              .fill(null)
+              .map(() => Math.round(Math.random() * 16).toString(16))
+              .join('');
+            return cb(null, `${randomName}${extname(file.originalname)}`);
+          },
+        }),
+        fileFilter: (req, file, cb) => {
+          if (!file.originalname.match(/\.(pdf|jpg|jpeg|png)$/)) {
+            return cb(new Error('Only PDF and image files are allowed!'), false);
+          }
+          cb(null, true);
+        },
+        limits: {
+          fileSize: 5 * 1024 * 1024, // 5MB limit
+        },
+      },
+    ),
+  )
+  async uploadDocument(
+    @Param('id') id: string,
+    @Body() uploadDocumentDto: UploadVehicleDocumentDto,
+    @UploadedFiles()
+    files: {
+      document?: Express.Multer.File[];
+    },
+  ) {
+    const documentPath = files.document?.[0]?.path;
+    return this.vehicleService.addDocument(id, {
+      ...uploadDocumentDto,
+      documentPath,
+    });
+  }
+
+  @Post(':id/assign')
+  async assignVehicle(
+    @Param('id') id: string,
+    @Body() assignVehicleDto: AssignVehicleDto,
+  ) {
+    return this.vehicleService.assignToDriver(id, assignVehicleDto);
+  }
+
+  @Get(':id')
+  async getVehicle(@Param('id') id: string) {
+    return this.vehicleService.findOne(id);
+  }
+
+  @Get('driver/:driverId')
+  async getDriverVehicles(@Param('driverId') driverId: string) {
+    return this.vehicleService.findByDriver(driverId);
   }
 }
