@@ -1,19 +1,31 @@
-import { IsOptional, IsEnum, IsDateString, IsNumber, Min } from "class-validator"
+import { IsOptional, IsEnum, IsDateString, IsNumber, Min, IsString } from "class-validator"
 import { Type } from "class-transformer"
-import { ApiProperty } from "@nestjs/swagger"
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger"
 import { OrderStatus } from "../../../common/enums/order-status.enum"
 import { DeliveryType } from "../../../common/enums/delivery-type.enum"
+import { TripType } from "../../../common/enums/trip-type.enum"
+import { PaginationDto } from "../../../common/dto/pagination.dto"
 
-export class OrderFilterDto {
-  @ApiProperty({ enum: OrderStatus, required: false })
-  @IsEnum(OrderStatus)
+export class OrderFilterDto extends PaginationDto {
+  @ApiPropertyOptional({ enum: OrderStatus, description: 'Filter orders by status' })
   @IsOptional()
+  @IsEnum(OrderStatus)
   status?: OrderStatus
 
-  @ApiProperty({ enum: DeliveryType, required: false })
-  @IsEnum(DeliveryType)
+  @ApiPropertyOptional({ enum: DeliveryType, description: 'Filter orders by delivery type' })
   @IsOptional()
+  @IsEnum(DeliveryType)
   deliveryType?: DeliveryType
+
+  @ApiPropertyOptional({ enum: TripType, description: 'Filter orders by trip type' })
+  @IsOptional()
+  @IsEnum(TripType)
+  tripType?: TripType
+
+  @ApiPropertyOptional({ description: 'Filter orders by a search term (e.g., address, receiver name)' })
+  @IsOptional()
+  @IsString()
+  search?: string
 
   @ApiProperty({ example: "2024-01-01", required: false })
   @IsDateString()

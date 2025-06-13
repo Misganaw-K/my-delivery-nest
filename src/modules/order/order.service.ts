@@ -9,6 +9,9 @@ import { DeliveryType } from '../../common/enums/delivery-type.enum';
 import { CustomerService } from '../customer/customer.service';
 import { DriverService } from '../driver/driver.service';
 import { DeliveryStatus } from '../../common/enums/delivery-status.enum';
+import { CreateDriverInitiatedOrderDto } from './dto/create-driver-initiated-order.dto';
+import { TripType } from '../../common/enums/trip-type.enum';
+import { OrderFilterDto } from './dto/order-filter.dto';
 
 @Injectable()
 export class OrderService {
@@ -27,62 +30,104 @@ export class OrderService {
       throw new NotFoundException('Customer not found');
     }
 
-    // Calculate estimated distance and duration
-    const estimatedDistance = this.calculateDistance(
-      createOrderDto.pickupLatitude,
-      createOrderDto.pickupLongitude,
-      createOrderDto.deliveryLatitude,
-      createOrderDto.deliveryLongitude,
-    );
+    const order = this.orderRepository.create({
+      ...createOrderDto,
+      customerId,
+      amount: 0, // Placeholder for amount calculation
+      finalAmount: 0, // Placeholder for final amount calculation
+      estimatedDistance: 0, // Placeholder for estimated distance calculation
+      estimatedDuration: 0, // Placeholder for estimated duration calculation
+      status: OrderStatus.PENDING,
+      isDriverInitiated: false, // Explicitly set for customer orders
+    });
 
-    // Calculate additional distances if there are multiple destinations
-    let totalDistance = estimatedDistance;
-    if (createOrderDto.additionalDestinations && createOrderDto.additionalDestinations.length > 0) {
+    // Populate sender information (customer details from JWT token)
+    order.senderName = customer.fullName;
+    order.senderPhone = customer.phoneNumber;
+    order.senderEmail = customer.email;
+    order.senderAddress = createOrderDto.pickupAddress; // Sender address is the pickup address
+
+    // Populate receiver information
+    if (createOrderDto.tripType === TripType.MULTI_DESTINATION) {
+      // For multi-destination trips, receiver info comes from destinations array
+      // We'll use the first destination as the main delivery point
+      if (createOrderDto.destinations && createOrderDto.destinations.length > 0) {
+        const firstDestination = createOrderDto.destinations[0];
+        order.receiverName = firstDestination.recipient.fullName;
+        order.receiverPhone = firstDestination.recipient.phoneNumber;
+        order.receiverEmail = firstDestination.recipient.email;
+        order.receiverAddress = firstDestination.address;
+      }
+    } else if (createOrderDto.isOrderForOthers || createOrderDto.tripType !== TripType.ONE_WAY) {
+      if (!createOrderDto.deliveryRecipient) {
+        // This should be caught by DTO validation, but as a fallback
+        throw new BadRequestException('Delivery recipient details are required for this order type.');
+      }
+      order.receiverName = createOrderDto.deliveryRecipient.fullName;
+      order.receiverPhone = createOrderDto.deliveryRecipient.phoneNumber;
+      order.receiverEmail = createOrderDto.deliveryRecipient.email;
+      order.receiverAddress = createOrderDto.deliveryAddress;
+    } else {
+      // For ONE_WAY trip for self, receiver is the customer themselves
+      order.receiverName = customer.fullName;
+      order.receiverPhone = customer.phoneNumber;
+      order.receiverEmail = customer.email;
+      order.receiverAddress = createOrderDto.deliveryAddress;
+    }
+
+    // Calculate estimated distance and duration based on trip type
+    let totalDistance = 0;
+    if (createOrderDto.tripType === TripType.ONE_WAY) {
+      totalDistance = this.calculateDistance(
+        createOrderDto.pickupLatitude,
+        createOrderDto.pickupLongitude,
+        createOrderDto.deliveryLatitude,
+        createOrderDto.deliveryLongitude,
+      );
+    } else if (createOrderDto.tripType === TripType.ROUND_TRIP) {
+      totalDistance = this.calculateDistance(
+        createOrderDto.pickupLatitude,
+        createOrderDto.pickupLongitude,
+        createOrderDto.deliveryLatitude,
+        createOrderDto.deliveryLongitude,
+      ) * 2; // For a simple round trip, double the one-way distance
+    } else if (createOrderDto.tripType === TripType.MULTI_DESTINATION) {
+      // Start with distance from pickup to first delivery address
+      totalDistance += this.calculateDistance(
+        createOrderDto.pickupLatitude,
+        createOrderDto.pickupLongitude,
+        createOrderDto.deliveryLatitude,
+        createOrderDto.deliveryLongitude,
+      );
+
       let lastLat = createOrderDto.deliveryLatitude;
       let lastLng = createOrderDto.deliveryLongitude;
 
-      // Sort destinations by order
-      const sortedDestinations = [...createOrderDto.additionalDestinations].sort((a, b) => a.order - b.order);
+      // Sort destinations by order to ensure correct path calculation
+      const sortedDestinations = [...(createOrderDto.destinations || [])].sort((a, b) => {
+        // Since we removed order field, we'll use array index
+        return 0; // Keep original order
+      });
 
       for (const dest of sortedDestinations) {
-        const segmentDistance = this.calculateDistance(
+        totalDistance += this.calculateDistance(
           lastLat,
           lastLng,
           dest.latitude,
           dest.longitude,
         );
-        totalDistance += segmentDistance;
         lastLat = dest.latitude;
         lastLng = dest.longitude;
       }
-
-      // If it's a round trip, add return distance
-      if (createOrderDto.tripType === 'ROUND_TRIP') {
-        const returnDistance = this.calculateDistance(
-          lastLat,
-          lastLng,
-          createOrderDto.pickupLatitude,
-          createOrderDto.pickupLongitude,
-        );
-        totalDistance += returnDistance;
-      }
-    } else if (createOrderDto.tripType === 'ROUND_TRIP') {
-      // For simple round trip without additional destinations
-      totalDistance *= 2;
     }
 
     // Calculate amount based on total distance and delivery type
     const amount = this.calculateOrderAmount(totalDistance, createOrderDto.deliveryType);
 
-    const order = this.orderRepository.create({
-      ...createOrderDto,
-      customerId,
-      amount,
-      finalAmount: amount, // Will be updated if promo code is applied
-      estimatedDistance: totalDistance,
-      estimatedDuration: Math.round(totalDistance * 3), // Rough estimate: 3 minutes per km
-      status: OrderStatus.PENDING,
-    });
+    order.amount = amount;
+    order.finalAmount = amount; // Will be updated if promo code is applied
+    order.estimatedDistance = totalDistance;
+    order.estimatedDuration = Math.round(totalDistance * 3); // Rough estimate: 3 minutes per km
 
     // Apply promo code if provided
     if (createOrderDto.promoCode) {
@@ -96,8 +141,109 @@ export class OrderService {
     return order;
   }
 
-  async getCustomerOrders(customerId: string, filterDto: any) {
-    const { status, page = 1, limit = 10 } = filterDto;
+  async createDriverInitiatedOrder(driverId: string, createDriverInitiatedOrderDto: CreateDriverInitiatedOrderDto) {
+    const customer = await this.customerService.findOne(createDriverInitiatedOrderDto.customerId);
+    if (!customer) {
+      throw new NotFoundException('Customer not found');
+    }
+
+    const driver = await this.driverService.findById(driverId);
+    if (!driver) {
+      throw new NotFoundException('Driver not found');
+    }
+
+    // Calculate distance and amount based on provided data
+    let totalDistance = 0;
+    if (createDriverInitiatedOrderDto.tripType === TripType.ONE_WAY) {
+      totalDistance = this.calculateDistance(
+        createDriverInitiatedOrderDto.pickupLatitude,
+        createDriverInitiatedOrderDto.pickupLongitude,
+        createDriverInitiatedOrderDto.deliveryLatitude,
+        createDriverInitiatedOrderDto.deliveryLongitude
+      );
+    } else if (createDriverInitiatedOrderDto.tripType === TripType.ROUND_TRIP) {
+      totalDistance = this.calculateDistance(
+        createDriverInitiatedOrderDto.pickupLatitude,
+        createDriverInitiatedOrderDto.pickupLongitude,
+        createDriverInitiatedOrderDto.deliveryLatitude,
+        createDriverInitiatedOrderDto.deliveryLongitude
+      ) * 2; // For a simple round trip, double the one-way distance
+    } else if (createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION) {
+      // Start with distance from pickup to first delivery address
+      totalDistance += this.calculateDistance(
+        createDriverInitiatedOrderDto.pickupLatitude,
+        createDriverInitiatedOrderDto.pickupLongitude,
+        createDriverInitiatedOrderDto.deliveryLatitude,
+        createDriverInitiatedOrderDto.deliveryLongitude,
+      );
+
+      let lastLat = createDriverInitiatedOrderDto.deliveryLatitude;
+      let lastLng = createDriverInitiatedOrderDto.deliveryLongitude;
+
+      // Sort destinations by order to ensure correct path calculation
+      const sortedDestinations = [...(createDriverInitiatedOrderDto.destinations || [])].sort((a, b) => {
+        // Since we removed order field, we'll use array index
+        return 0; // Keep original order
+      });
+
+      for (const dest of sortedDestinations) {
+        totalDistance += this.calculateDistance(
+          lastLat,
+          lastLng,
+          dest.latitude,
+          dest.longitude,
+        );
+        lastLat = dest.latitude;
+        lastLng = dest.longitude;
+      }
+    }
+
+    const amount = this.calculateOrderAmount(totalDistance, createDriverInitiatedOrderDto.deliveryType);
+
+    const order = this.orderRepository.create({
+      ...createDriverInitiatedOrderDto,
+      driverId,
+      amount,
+      finalAmount: amount,
+      estimatedDistance: totalDistance,
+      estimatedDuration: Math.round(totalDistance * 3),
+      status: OrderStatus.PENDING,
+      isDriverInitiated: true,
+      isOrderForOthers: true, // Driver-initiated orders are always for others
+      // Manually provided sender and receiver info for driver-initiated orders
+      senderName: createDriverInitiatedOrderDto.senderName,
+      senderPhone: createDriverInitiatedOrderDto.senderPhone,
+      senderEmail: createDriverInitiatedOrderDto.senderEmail,
+      senderAddress: createDriverInitiatedOrderDto.senderAddress,
+      // For multi-destination trips, receiver info comes from destinations array
+      receiverName: createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION 
+        ? (createDriverInitiatedOrderDto.destinations && createDriverInitiatedOrderDto.destinations.length > 0 
+            ? createDriverInitiatedOrderDto.destinations[0].recipient.fullName 
+            : undefined)
+        : createDriverInitiatedOrderDto.receiverName,
+      receiverPhone: createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION 
+        ? (createDriverInitiatedOrderDto.destinations && createDriverInitiatedOrderDto.destinations.length > 0 
+            ? createDriverInitiatedOrderDto.destinations[0].recipient.phoneNumber 
+            : undefined)
+        : createDriverInitiatedOrderDto.receiverPhone,
+      receiverEmail: createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION 
+        ? (createDriverInitiatedOrderDto.destinations && createDriverInitiatedOrderDto.destinations.length > 0 
+            ? createDriverInitiatedOrderDto.destinations[0].recipient.email 
+            : undefined)
+        : createDriverInitiatedOrderDto.receiverEmail,
+      receiverAddress: createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION 
+        ? (createDriverInitiatedOrderDto.destinations && createDriverInitiatedOrderDto.destinations.length > 0 
+            ? createDriverInitiatedOrderDto.destinations[0].address 
+            : undefined)
+        : createDriverInitiatedOrderDto.receiverAddress,
+    });
+
+    await this.orderRepository.save(order);
+    return order;
+  }
+
+  async getCustomerOrders(customerId: string, filterDto: OrderFilterDto) {
+    const { status, page = 1, limit = 10, deliveryType, tripType, search } = filterDto;
 
     const query = this.orderRepository
       .createQueryBuilder('order')
@@ -107,8 +253,23 @@ export class OrderService {
       .leftJoinAndSelect('delivery.driver', 'driver')
       .orderBy('order.createdAt', 'DESC');
 
-    if (status && status !== 'ALL') {
+    if (status) {
       query.andWhere('order.status = :status', { status });
+    }
+
+    if (deliveryType) {
+      query.andWhere('order.deliveryType = :deliveryType', { deliveryType });
+    }
+
+    if (tripType) {
+      query.andWhere('order.tripType = :tripType', { tripType });
+    }
+
+    if (search) {
+      query.andWhere(
+        '(order.pickupAddress ILIKE :search OR order.deliveryAddress ILIKE :search OR order.receiverName ILIKE :search)',
+        { search: `%${search}%` },
+      );
     }
 
     const [orders, total] = await query
@@ -154,7 +315,7 @@ export class OrderService {
       .leftJoinAndSelect('delivery.driver', 'driver')
       .orderBy('order.createdAt', 'DESC');
 
-    if (status && status !== 'ALL') {
+    if (status) {
       query.andWhere('order.status = :status', { status });
     }
 
@@ -182,8 +343,8 @@ export class OrderService {
     };
   }
 
-  async getDriverOrders(driverId: string, filterDto: any) {
-    const { status, page = 1, limit = 10 } = filterDto;
+  async getDriverOrders(driverId: string, filterDto: OrderFilterDto) {
+    const { status, page = 1, limit = 10, deliveryType, tripType, search } = filterDto;
 
     const query = this.orderRepository
       .createQueryBuilder('order')
@@ -193,8 +354,23 @@ export class OrderService {
       .leftJoinAndSelect('deliveryDetails.driver', 'driver')
       .orderBy('order.createdAt', 'DESC');
 
-    if (status && status !== 'ALL') {
+    if (status) {
       query.andWhere('order.status = :status', { status });
+    }
+
+    if (deliveryType) {
+      query.andWhere('order.deliveryType = :deliveryType', { deliveryType });
+    }
+
+    if (tripType) {
+      query.andWhere('order.tripType = :tripType', { tripType });
+    }
+
+    if (search) {
+      query.andWhere(
+        '(order.pickupAddress ILIKE :search OR order.deliveryAddress ILIKE :search OR order.receiverName ILIKE :search)',
+        { search: `%${search}%` },
+      );
     }
 
     const [orders, total] = await query

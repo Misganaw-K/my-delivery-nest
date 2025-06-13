@@ -71,10 +71,12 @@ export class DriverController {
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   async getAdminDashboard(
-    @Query('page') page: number = 1,
-    @Query('limit') limit: number = 10
+    @Query('page') page: string = '1',
+    @Query('limit') limit: string = '10'
   ) {
-    return this.driverService.getAdminDashboardData(page, limit);
+    const pageNum = parseInt(page, 10) || 1;
+    const limitNum = parseInt(limit, 10) || 10;
+    return this.driverService.getAdminDashboardData(pageNum, limitNum);
   }
 
   @Get('profile')
@@ -119,10 +121,12 @@ export class DriverController {
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   async findAll(
-    @Query('page') page: number = 1,
-    @Query('limit') limit: number = 10
+    @Query('page') page: string = '1',
+    @Query('limit') limit: string = '10'
   ) {
-    return this.driverService.findAll(page, limit);
+    const pageNum = parseInt(page, 10) || 1;
+    const limitNum = parseInt(limit, 10) || 10;
+    return this.driverService.findAll(pageNum, limitNum);
   }
 
   @Get(':id')
@@ -225,15 +229,17 @@ export class DriverController {
   @ApiQuery({ name: 'limit', required: false, type: Number })
   async getHistory(
     @Param('id') id: string,
-    @Query('page') page: number = 1,
-    @Query('limit') limit: number = 10,
+    @Query('page') page: string = '1',
+    @Query('limit') limit: string = '10',
     @Request() req
   ) {
     // Drivers can only view their own history
     if (req.user.role === UserRole.DRIVER && req.user.id !== id) {
       throw new ForbiddenException('You can only view your own history');
     }
-    return this.driverService.getDeliveryHistory(id, page, limit);
+    const pageNum = parseInt(page, 10) || 1;
+    const limitNum = parseInt(limit, 10) || 10;
+    return this.driverService.getDeliveryHistory(id, pageNum, limitNum);
   }
 
   @Get(':id/stats')

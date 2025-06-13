@@ -4,6 +4,7 @@ import { Repository } from "typeorm"
 
 import { Vehicle } from "./entities/vehicle.entity"
 import { User } from "../user/entities/user.entity"
+import { Driver } from "../driver/entities/driver.entity"
 import type { CreateVehicleDto } from "./dto/create-vehicle.dto"
 import type { UpdateVehicleDto } from "./dto/update-vehicle.dto"
 import { VehicleStatus } from "../../common/enums/vehicle-status.enum"
@@ -21,6 +22,8 @@ export class VehicleService {
     private readonly userRepository: Repository<User>,
     @InjectRepository(VehicleDocument)
     private readonly vehicleDocumentRepository: Repository<VehicleDocument>,
+    @InjectRepository(Driver)
+    private readonly driverRepository: Repository<Driver>,
   ) {}
 
   async getAdminDashboardData(page = 1, limit = 10) {
@@ -214,22 +217,16 @@ export class VehicleService {
       throw new BadRequestException('Vehicle is already assigned to a driver');
     }
 
-    // Verify driver exists
-    const driver = await this.userRepository.findOne({
-      where: { id: assignVehicleDto.driverId, role: UserRole.DRIVER },
+    // Verify driver exists in Driver table
+    const driver = await this.driverRepository.findOne({
+      where: { id: assignVehicleDto.driverId },
     });
 
     if (!driver) {
       throw new NotFoundException("Driver not found");
     }
 
-    Object.assign(vehicle, {
-      driverId: assignVehicleDto.driverId,
-      assignmentStartDate: new Date(assignVehicleDto.startDate),
-      assignmentEndDate: new Date(assignVehicleDto.endDate),
-      isPrimaryVehicle: assignVehicleDto.isPrimaryVehicle,
-    });
-
+    vehicle.driverId = assignVehicleDto.driverId;
     return await this.vehicleRepository.save(vehicle);
   }
 

@@ -12,36 +12,17 @@ import {
   ArrayMaxSize,
   Min,
   Max,
+  IsNotEmpty,
+  IsPhoneNumber,
+  IsEmail,
+  ValidateIf,
 } from 'class-validator'
 import { ItemType } from '../../../common/enums/item-type.enum'
 import { TripType } from '../../../common/enums/trip-type.enum'
 import { DeliveryType } from '../../../common/enums/delivery-type.enum'
 import { RecipientDto } from './recipient.dto'
-import { Destination } from '../../../common/interfaces/recipient.interface'
-
-export class DestinationDto implements Omit<Destination, 'recipient'> {
-  @IsString()
-  address: string
-
-  @IsNumber()
-  @Min(-90)
-  @Max(90)
-  latitude: number
-
-  @IsNumber()
-  @Min(-180)
-  @Max(180)
-  longitude: number
-
-  @IsNumber()
-  @Min(0)
-  order: number
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => RecipientDto)
-  recipient?: RecipientDto
-}
+import { ItemDto } from './item.dto'
+import { DestinationDto } from './destination.dto'
 
 export class CreateOrderDto {
   @IsEnum(ItemType)
@@ -50,7 +31,12 @@ export class CreateOrderDto {
   @IsEnum(TripType)
   tripType: TripType
 
+  @IsBoolean()
+  @IsOptional()
+  isOrderForOthers?: boolean = false;
+
   @IsString()
+  @IsNotEmpty()
   pickupAddress: string
 
   @IsNumber()
@@ -63,12 +49,8 @@ export class CreateOrderDto {
   @Max(180)
   pickupLongitude: number
 
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => RecipientDto)
-  pickupRecipient?: RecipientDto
-
   @IsString()
+  @IsNotEmpty()
   deliveryAddress: string
 
   @IsNumber()
@@ -81,25 +63,32 @@ export class CreateOrderDto {
   @Max(180)
   deliveryLongitude: number
 
+  @ValidateIf(o => o.tripType === TripType.ROUND_TRIP)
   @IsOptional()
   @ValidateNested()
   @Type(() => RecipientDto)
   deliveryRecipient?: RecipientDto
 
+  @ValidateIf(o => o.tripType === TripType.MULTI_DESTINATION)
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
-  @ArrayMinSize(0)
-  @ArrayMaxSize(5) // Maximum 5 additional destinations
+  @ArrayMinSize(1)
+  @ArrayMaxSize(5)
   @Type(() => DestinationDto)
-  additionalDestinations?: DestinationDto[]
+  destinations?: DestinationDto[]
 
   @IsEnum(DeliveryType)
   deliveryType: DeliveryType
 
+  @ValidateIf(o => o.deliveryType === DeliveryType.SCHEDULED)
   @IsOptional()
   @IsISO8601()
   scheduledDateTime?: string
+
+  @IsString()
+  @IsNotEmpty()
+  packageDetails: string
 
   @IsOptional()
   @IsString()
@@ -119,5 +108,43 @@ export class CreateDriverInitiatedOrderDto extends CreateOrderDto {
   customerId: string
 
   @IsBoolean()
+  @IsOptional()
   isDriverInitiated: boolean = true
+
+  @IsBoolean()
+  @IsOptional()
+  isOrderForOthers?: boolean = true;
+
+  @IsString()
+  @IsNotEmpty()
+  senderName: string;
+
+  @IsPhoneNumber()
+  @IsNotEmpty()
+  senderPhone: string;
+
+  @IsOptional()
+  @IsEmail()
+  senderEmail?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  senderAddress: string;
+
+  @IsString()
+  @IsNotEmpty()
+  receiverName: string;
+
+  @IsPhoneNumber()
+  @IsNotEmpty()
+  receiverPhone: string;
+
+  @IsOptional()
+  @IsEmail()
+  receiverEmail?: string;
+
+  @ValidateIf(o => o.tripType !== TripType.MULTI_DESTINATION)
+  @IsNotEmpty()
+  @IsString()
+  receiverAddress: string;
 }

@@ -15,6 +15,7 @@ import { OrderStatus } from "../../../common/enums/order-status.enum"
 import { DeliveryType } from "../../../common/enums/delivery-type.enum"
 import { ItemType } from "../../../common/enums/item-type.enum"
 import { TripType } from "../../../common/enums/trip-type.enum"
+import { WeightUnit, QuantityUnit } from "../../../common/enums/measurement-unit.enum"
 import { RecipientInfo, Destination } from "../../../common/interfaces/recipient.interface"
 
 @Entity("orders")
@@ -49,7 +50,7 @@ export class Order {
   })
   itemType: ItemType
 
-  // Sender information (from logged-in customer)
+  // Sender information
   @Column({ nullable: true })
   senderName: string
 
@@ -58,6 +59,9 @@ export class Order {
 
   @Column({ nullable: true })
   senderEmail: string
+
+  @Column({ nullable: true })
+  senderAddress: string
 
   // Receiver information
   @Column()
@@ -70,7 +74,16 @@ export class Order {
   receiverEmail: string
 
   @Column({ nullable: true })
+  receiverAddress: string
+
+  @Column({ nullable: true })
   receiverNotes: string
+
+  @Column({ default: false })
+  isOrderForOthers: boolean
+
+  @Column({ default: false })
+  isDriverInitiated: boolean
 
   @Column("decimal", { precision: 10, scale: 2 })
   amount: number
@@ -115,12 +128,16 @@ export class Order {
   estimatedDuration: number
 
   @Column("jsonb", { nullable: true })
-  additionalDestinations: {
-    order: number
+  destinations: {
     address: string
     latitude: number
     longitude: number
-    instructions?: string
+    description?: string
+    recipient: {
+      fullName: string
+      phoneNumber: string
+      email?: string
+    }
   }[]
 
   @Column({

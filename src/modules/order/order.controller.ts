@@ -1,5 +1,5 @@
 import { Controller, Post, Get, Put, Delete, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { OrderService } from './order.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -7,6 +7,10 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { OrderStatus } from '../../common/enums/order-status.enum';
+import { CreateDriverInitiatedOrderDto } from './dto/create-driver-initiated-order.dto';
+import { OrderFilterDto } from './dto/order-filter.dto';
+import { DeliveryType } from '../../common/enums/delivery-type.enum';
+import { TripType } from '../../common/enums/trip-type.enum';
 
 @ApiTags('Orders')
 @Controller('orders')
@@ -15,7 +19,7 @@ import { OrderStatus } from '../../common/enums/order-status.enum';
 export class OrderController {
   constructor(private readonly orderService: OrderService) {}
 
-  @Post()
+  @Post('add')
   @Roles(UserRole.CUSTOMER)
   @ApiOperation({ summary: 'Create a new order' })
   @ApiResponse({ 
@@ -44,20 +48,26 @@ export class OrderController {
     }
   })
   async createOrder(@Request() req, @Body() createOrderDto: CreateOrderDto) {
+    console.log('Creating order with DTO:', JSON.stringify(createOrderDto, null, 2));
+    console.log('User ID:', req.user.id);
     return this.orderService.createOrder(req.user.id, createOrderDto);
   }
 
   @Get()
   @Roles(UserRole.CUSTOMER)
-  @ApiOperation({ summary: 'Get customer orders' })
+  @ApiOperation({ summary: 'Get customer orders with filters' })
   @ApiResponse({ status: 200, description: 'Orders retrieved successfully' })
+  @ApiQuery({ name: 'status', enum: OrderStatus, required: false })
+  @ApiQuery({ name: 'deliveryType', enum: DeliveryType, required: false })
+  @ApiQuery({ name: 'tripType', enum: TripType, required: false })
+  @ApiQuery({ name: 'search', type: String, required: false, description: 'Search by address or receiver name' })
+  @ApiQuery({ name: 'page', type: Number, required: false, example: 1 })
+  @ApiQuery({ name: 'limit', type: Number, required: false, example: 10 })
   async getCustomerOrders(
     @Request() req,
-    @Query('status') status?: OrderStatus,
-    @Query('page') page = 1,
-    @Query('limit') limit = 10,
+    @Query() filterDto: OrderFilterDto,
   ) {
-    return this.orderService.getCustomerOrders(req.user.id, { status, page, limit });
+    return this.orderService.getCustomerOrders(req.user.id, filterDto);
   }
 
   @Get(':id')
@@ -103,5 +113,30 @@ export class OrderController {
   @ApiResponse({ status: 200, description: 'Order confirmed successfully' })
   async confirmOrder(@Param('id') orderId: string) {
     return this.orderService.confirmOrder(orderId);
+  }
+
+  @Get('driver')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: 'Get driver orders with filters' })
+  @ApiResponse({ status: 200, description: 'Orders retrieved successfully' })
+  @ApiQuery({ name: 'status', enum: OrderStatus, required: false })
+  @ApiQuery({ name: 'deliveryType', enum: DeliveryType, required: false })
+  @ApiQuery({ name: 'tripType', enum: TripType, required: false })
+  @ApiQuery({ name: 'search', type: String, required: false, description: 'Search by address or receiver name' })
+  @ApiQuery({ name: 'page', type: Number, required: false, example: 1 })
+  @ApiQuery({ name: 'limit', type: Number, required: false, example: 10 })
+  async getDriverOrders(
+    @Request() req,
+    @Query() filterDto: OrderFilterDto,
+  ) {
+    return this.orderService.getDriverOrders(req.user.id, filterDto);
+  }
+
+  @Post('driver-initiated/add')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: 'Create a driver-initiated order' })
+  @ApiResponse({ status: 201, description: 'Driver-initiated order created successfully' })
+  async createDriverInitiatedOrder(@Request() req, @Body() createDriverInitiatedOrderDto: CreateDriverInitiatedOrderDto) {
+    return this.orderService.createDriverInitiatedOrder(req.user.id, createDriverInitiatedOrderDto);
   }
 }

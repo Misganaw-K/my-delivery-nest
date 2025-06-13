@@ -6,6 +6,7 @@ import { VehicleService } from "./vehicle.service"
 import { Vehicle } from "./entities/vehicle.entity"
 import { VehicleDocument } from "./entities/vehicle-document.entity"
 import { User } from "../user/entities/user.entity"
+import { Driver } from "../driver/entities/driver.entity"
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { User } from "../user/entities/user.entity"
       Vehicle,
       VehicleDocument,
       User,
+      Driver,
     ]),
   ],
   controllers: [VehicleController],

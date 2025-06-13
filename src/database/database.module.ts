@@ -6,10 +6,11 @@ import { User } from '../modules/user/entities/user.entity';
 import { PasswordService } from '../modules/auth/services/password.service';
 import { EmailService } from '../modules/auth/services/email.service';
 import { PasswordReset } from '../modules/auth/entities/password-reset.entity';
+import { DeliverySetting } from '../modules/setting/entities/delivery-setting.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, PasswordReset]),
+    TypeOrmModule.forFeature([User, PasswordReset, DeliverySetting]),
     ConfigModule
   ],
   providers: [

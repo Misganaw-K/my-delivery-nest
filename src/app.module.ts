@@ -21,6 +21,7 @@ import { StatisticsModule } from "./modules/statistics/statistics.module"
 import { TrackingModule } from "./modules/tracking/tracking.module"
 import { HealthModule } from "./modules/health/health.module"
 import { UserModule } from "./modules/user/user.module"
+import { SettingModule } from "./modules/setting/setting.module"
 
 // Additional Modules
 import { CacheModule } from "./modules/cache/cache.module"
@@ -79,6 +80,7 @@ import { DatabaseModule } from "./database/database.module"
     StatisticsModule,
     TrackingModule,
     HealthModule,
+    SettingModule,
 
     // Additional modules
     LoggerModule,

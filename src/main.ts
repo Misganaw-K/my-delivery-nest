@@ -1,5 +1,5 @@
 import { NestFactory } from "@nestjs/core"
-import { ValidationPipe, Logger } from "@nestjs/common"
+import { ValidationPipe, Logger, BadRequestException } from "@nestjs/common"
 import { AppModule } from "./app.module"
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger"
 import { LoggingInterceptor } from "./common/interceptors/logging.interceptor"
@@ -65,6 +65,13 @@ async function bootstrap() {
       transform: true,
       transformOptions: { enableImplicitConversion: true },
       forbidNonWhitelisted: true,
+      exceptionFactory: (errors) => {
+        const result = errors.map((error) => ({
+          property: error.property,
+          constraints: error.constraints,
+        }));
+        return new BadRequestException(result);
+      },
     })
   )
   
@@ -149,6 +156,7 @@ async function bootstrap() {
     .addTag("File Upload", "File and image upload")
     .addTag("Payment", "Payment processing")
     .addTag("Health", "Health monitoring")
+    .addTag("Settings", "Manage application settings")
     .build()
 
   const document = SwaggerModule.createDocument(app, config)

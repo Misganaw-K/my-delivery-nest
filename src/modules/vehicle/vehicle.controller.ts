@@ -34,85 +34,19 @@ export class VehicleController {
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   async getAdminDashboard(
-    @Query('page') page: number = 1,
-    @Query('limit') limit: number = 10
+    @Query('page') page: string = '1',
+    @Query('limit') limit: string = '10'
   ) {
-    return this.vehicleService.getAdminDashboardData(page, limit);
+    const pageNum = parseInt(page, 10) || 1;
+    const limitNum = parseInt(limit, 10) || 10;
+    return this.vehicleService.getAdminDashboardData(pageNum, limitNum);
   }
 
-  @Post()
+  @Post('register')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: "Register a new vehicle (Admin only)" })
   @ApiResponse({ status: 201, description: "Vehicle registered successfully" })
-  async createVehicle(@Body() createVehicleDto: CreateVehicleDto) {
-    return this.vehicleService.createVehicle(createVehicleDto);
-  }
-
-  @Post('admin/register')
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: "Register a new vehicle for a driver (Admin only)" })
-  @ApiResponse({ status: 201, description: "Vehicle registered successfully" })
-  async adminCreateVehicle(@Body() adminCreateVehicleDto: AdminCreateVehicleDto) {
-    return this.vehicleService.createVehicle(adminCreateVehicleDto, adminCreateVehicleDto.driverId, true);
-  }
-
-  @Get('my-vehicle')
-  @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: 'Get driver vehicle' })
-  @ApiResponse({ status: 200, description: 'Vehicle retrieved successfully' })
-  async getMyVehicle(@Request() req) {
-    return this.vehicleService.getDriverVehicle(req.user.id);
-  }
-
-  @Put(":id")
-  @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: "Update vehicle details" })
-  @ApiResponse({ status: 200, description: "Vehicle updated successfully" })
-  async updateVehicle(@Param('id') id: string, @Body() updateVehicleDto: UpdateVehicleDto, @Request() req) {
-    return this.vehicleService.updateVehicle(id, updateVehicleDto, req.user.id)
-  }
-
-  @Get()
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: "Get all vehicles (Admin only)" })
-  @ApiResponse({ status: 200, description: "Vehicles retrieved successfully" })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
-  @ApiQuery({ name: 'status', required: false, enum: VehicleStatus })
-  async getAllVehicles(
-    @Query('page') page: number = 1,
-    @Query('limit') limit: number = 10,
-    @Query('status') status?: VehicleStatus,
-  ) {
-    return this.vehicleService.getAllVehicles(page, limit, status)
-  }
-
-  @Put(':id/approve')
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Approve vehicle (Admin only)' })
-  @ApiResponse({ status: 200, description: 'Vehicle approved successfully' })
-  async approveVehicle(@Param('id') id: string) {
-    return this.vehicleService.approveVehicle(id);
-  }
-
-  @Put(":id/reject")
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: "Reject vehicle (Admin only)" })
-  @ApiResponse({ status: 200, description: "Vehicle rejected successfully" })
-  async rejectVehicle(@Param('id') id: string, @Body() body: { reason: string }) {
-    return this.vehicleService.rejectVehicle(id, body.reason)
-  }
-
-  @Put(":id/suspend")
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: "Suspend vehicle (Admin only)" })
-  @ApiResponse({ status: 200, description: "Vehicle suspended successfully" })
-  async suspendVehicle(@Param('id') id: string, @Body() body: { reason: string }) {
-    return this.vehicleService.suspendVehicle(id, body.reason)
-  }
-
-  @Post('register')
   @UseInterceptors(
     FileFieldsInterceptor(
       [
@@ -149,7 +83,7 @@ export class VehicleController {
       },
     ),
   )
-  async registerVehicle(
+  async createVehicle(
     @Body() createVehicleDto: CreateVehicleDto,
     @UploadedFiles()
     files: {
@@ -163,8 +97,70 @@ export class VehicleController {
       insuranceDocument: files.insuranceDocument?.[0]?.path,
       vehiclePhotos: files.vehiclePhotos?.map(photo => photo.path),
     };
+    
+    const dtoWithoutDocumentUrls = { ...createVehicleDto };
+    delete dtoWithoutDocumentUrls.registrationDocument;
+    delete dtoWithoutDocumentUrls.insuranceDocument;
+    delete dtoWithoutDocumentUrls.vehicleImage; 
 
-    return this.vehicleService.createVehicle({ ...createVehicleDto, documents });
+    return this.vehicleService.createVehicle({ ...dtoWithoutDocumentUrls, documents }, null, true);
+  }
+
+  @Get('my-vehicle')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: 'Get driver vehicle' })
+  @ApiResponse({ status: 200, description: 'Vehicle retrieved successfully' })
+  async getMyVehicle(@Request() req) {
+    return this.vehicleService.getDriverVehicle(req.user.id);
+  }
+
+  @Put(":id")
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: "Update vehicle details" })
+  @ApiResponse({ status: 200, description: "Vehicle updated successfully" })
+  async updateVehicle(@Param('id') id: string, @Body() updateVehicleDto: UpdateVehicleDto, @Request() req) {
+    return this.vehicleService.updateVehicle(id, updateVehicleDto, req.user.id)
+  }
+
+  @Get()
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Get all vehicles (Admin only)" })
+  @ApiResponse({ status: 200, description: "Vehicles retrieved successfully" })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({ name: 'status', required: false, enum: VehicleStatus })
+  async getAllVehicles(
+    @Query('page') page: string = '1',
+    @Query('limit') limit: string = '10',
+    @Query('status') status?: VehicleStatus,
+  ) {
+    const pageNum = parseInt(page, 10) || 1;
+    const limitNum = parseInt(limit, 10) || 10;
+    return this.vehicleService.getAllVehicles(pageNum, limitNum, status)
+  }
+
+  @Put(':id/approve')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Approve vehicle (Admin only)' })
+  @ApiResponse({ status: 200, description: 'Vehicle approved successfully' })
+  async approveVehicle(@Param('id') id: string) {
+    return this.vehicleService.approveVehicle(id);
+  }
+
+  @Put(":id/reject")
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Reject vehicle (Admin only)" })
+  @ApiResponse({ status: 200, description: "Vehicle rejected successfully" })
+  async rejectVehicle(@Param('id') id: string, @Body() body: { reason: string }) {
+    return this.vehicleService.rejectVehicle(id, body.reason)
+  }
+
+  @Put(":id/suspend")
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Suspend vehicle (Admin only)" })
+  @ApiResponse({ status: 200, description: "Vehicle suspended successfully" })
+  async suspendVehicle(@Param('id') id: string, @Body() body: { reason: string }) {
+    return this.vehicleService.suspendVehicle(id, body.reason)
   }
 
   @Post(':id/documents')
@@ -205,18 +201,18 @@ export class VehicleController {
     },
   ) {
     const documentPath = files.document?.[0]?.path;
-    return this.vehicleService.addDocument(id, {
-      ...uploadDocumentDto,
-      documentPath,
-    });
+    return this.vehicleService.addDocument(id, { ...uploadDocumentDto, documentPath });
   }
 
-  @Post(':id/assign')
+  @Put(':vehicleId/assign/:driverId')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Assign vehicle to a driver (Admin only)' })
+  @ApiResponse({ status: 200, description: 'Vehicle assigned to driver successfully' })
   async assignVehicle(
-    @Param('id') id: string,
-    @Body() assignVehicleDto: AssignVehicleDto,
+    @Param('vehicleId') vehicleId: string,
+    @Param('driverId') driverId: string,
   ) {
-    return this.vehicleService.assignToDriver(id, assignVehicleDto);
+    return this.vehicleService.assignToDriver(vehicleId, { driverId });
   }
 
   @Get(':id')
