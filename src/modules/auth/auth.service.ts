@@ -102,7 +102,13 @@ export class AuthService {
 
   async customerPhoneLogin(phoneLoginDto: PhoneLoginDto) {
     const customer = await this.customerService.findByPhone(phoneLoginDto.phoneNumber)
-    
+    if(!customer){
+      throw new BadRequestException('No customer found with this phone number. Please register first.')
+    }
+
+    if(!customer.isPhoneVerified){
+      throw new BadRequestException('Phone number not verified. Please complete registration first.')
+    }
     // Generate and send OTP
     const { otp, expiresAt } = await this.otpService.generateOtp(phoneLoginDto.phoneNumber, OtpType.LOGIN)
     await this.otpService.sendOtp(phoneLoginDto.phoneNumber, otp, OtpType.LOGIN)

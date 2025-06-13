@@ -1,44 +1,33 @@
-import { IsString, IsEmail, IsPhoneNumber, IsOptional, IsDateString, ValidateNested, IsNumber, IsBoolean } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
-import { CreateVehicleDto } from '../../vehicle/dto/create-vehicle.dto';
-import { Type } from 'class-transformer';
-
-export class EmergencyContactDto {
-  @ApiProperty({ example: 'Jane Doe' })
-  @IsString()
-  name: string;
-
-  @ApiProperty({ example: 'Spouse' })
-  @IsString()
-  relationship: string;
-
-  @ApiProperty({ example: '+14155552671' })
-  @IsPhoneNumber()
-  phoneNumber: string;
-}
+import {
+  IsString,
+  IsEmail,
+  IsPhoneNumber,
+  IsOptional,
+  IsDateString,
+  ValidateNested,
+  IsNumber,
+  IsBoolean,
+} from "class-validator";
+import { ApiProperty } from "@nestjs/swagger";
 
 export class CreateDriverDto {
-  @ApiProperty({ example: 'John' })
+  @ApiProperty({ example: "John" })
   @IsString()
-  firstName: string;
+  fullName: string;
 
-  @ApiProperty({ example: 'Doe' })
-  @IsString()
-  lastName: string;
-
-  @ApiProperty({ example: 'john@example.com' })
+  @ApiProperty({ example: "john@example.com" })
   @IsEmail()
   email: string;
 
-  @ApiProperty({ example: '+14155552671' })
+  @ApiProperty({ example: "+14155552671" })
   @IsPhoneNumber()
   phoneNumber: string;
 
-  @ApiProperty({ example: '1990-01-01' })
+  @ApiProperty({ example: "1990-01-01" })
   @IsDateString()
-  dateOfBirth: string;
+  dateOfBirth?: string;
 
-  @ApiProperty({ example: '123 Main St, City' })
+  @ApiProperty({ example: "123 Main St, City" })
   @IsString()
   @IsOptional()
   address?: string;
@@ -60,10 +49,13 @@ export class CreateDriverDto {
 
   @ApiProperty()
   @IsOptional()
-  photoPath?: string;
+  driverPhoto?: string;
 
-  @ApiProperty({ type: EmergencyContactDto })
-  @ValidateNested()
-  @Type(() => EmergencyContactDto)
-  emergencyContact: EmergencyContactDto;
-} 
+  @ApiProperty()
+  @IsOptional()
+  emergencyContactName?: string;
+
+  @ApiProperty()
+  @IsOptional()
+  emergencyContactPhoneNumber?: string;
+}

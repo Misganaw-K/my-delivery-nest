@@ -55,7 +55,7 @@ export class DriverController {
   ) {
     const photoPath = driverPhoto ? driverPhoto.path : null;
     try {
-      return await this.driverService.createDriver({ ...createDriverDto, photoPath });
+      return await this.driverService.createDriver({ ...createDriverDto, driverPhoto: photoPath });
     } catch (error) {
       if (error instanceof BadRequestException) {
         throw error;
@@ -109,7 +109,7 @@ export class DriverController {
     @UploadedFile() driverPhoto: Express.Multer.File,
   ) {
     const photoPath = driverPhoto ? driverPhoto.path : null;
-    return this.driverService.update(req.user.id, { ...updateDriverDto, photoPath });
+    return this.driverService.update(req.user.id, { ...updateDriverDto, driverPhoto:photoPath });
   }
 
   @Get()
@@ -166,7 +166,7 @@ export class DriverController {
       throw new ForbiddenException("You can only update your own profile");
     }
     const photoPath = driverPhoto ? driverPhoto.path : null;
-    return this.driverService.update(id, { ...updateDriverDto, photoPath });
+    return this.driverService.update(id, { ...updateDriverDto, driverPhoto:photoPath });
   }
 
   @Delete(':id')

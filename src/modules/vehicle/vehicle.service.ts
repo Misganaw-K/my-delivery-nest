@@ -56,8 +56,7 @@ export class VehicleService {
       status: vehicle.status,
       driver: vehicle.driver ? {
         id: vehicle.driver.id,
-        firstName: vehicle.driver.firstName,
-        lastName: vehicle.driver.lastName,
+        fullName: vehicle.driver.fullName,
         phoneNumber: vehicle.driver.phoneNumber,
       } : null,
       documents: vehicle.documents.map(doc => ({

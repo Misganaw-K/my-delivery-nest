@@ -66,8 +66,7 @@ export class DriverService {
     return {
       drivers: drivers.map(driver => ({
         id: driver.id,
-        firstName: driver.firstName,
-        lastName: driver.lastName,
+        fullName: driver.fullName,
         email: driver.user.email,
         phoneNumber: driver.phoneNumber,
         isActive: driver.isActive,
@@ -128,16 +127,16 @@ export class DriverService {
     // Create driver profile
     const driver = this.driverRepository.create({
       userId: user.id,
-      firstName: createDriverDto.firstName,
-      lastName: createDriverDto.lastName,
+      fullName: createDriverDto.fullName,
       phoneNumber: createDriverDto.phoneNumber,
       dateOfBirth: new Date(createDriverDto.dateOfBirth),
       address: createDriverDto.address,
       latitude: createDriverDto.latitude,
       longitude: createDriverDto.longitude,
-      photoPath: createDriverDto.photoPath,
+      driverPhoto: createDriverDto.driverPhoto,
       isActive: createDriverDto.isActive ?? true,
-      emergencyContact: createDriverDto.emergencyContact,
+      emergencyContactName: createDriverDto.emergencyContactName,
+      emergencyContactPhoneNumber: createDriverDto.emergencyContactPhoneNumber,
     });
 
     return await this.driverRepository.save(driver);
@@ -159,16 +158,18 @@ export class DriverService {
     }
 
     Object.assign(driver, {
-      firstName: updateDriverDto.firstName,
-      lastName: updateDriverDto.lastName,
+   
+      fullName: updateDriverDto.fullName,
       phoneNumber: updateDriverDto.phoneNumber,
       dateOfBirth: updateDriverDto.dateOfBirth ? new Date(updateDriverDto.dateOfBirth) : undefined,
       address: updateDriverDto.address,
       latitude: updateDriverDto.latitude,
       longitude: updateDriverDto.longitude,
-      photoPath: updateDriverDto.photoPath,
+      driverPhoto: updateDriverDto.driverPhoto,
       isActive: updateDriverDto.isActive,
-      emergencyContact: updateDriverDto.emergencyContact,
+      emergencyContactName: updateDriverDto.emergencyContactName,
+      emergencyContactPhoneNumber: updateDriverDto.emergencyContactPhoneNumber,
+     
     });
 
     return await this.driverRepository.save(driver);
@@ -226,6 +227,9 @@ export class DriverService {
 
   async updateLocation(id: string, latitude: number, longitude: number): Promise<Driver> {
     const driver = await this.findById(id);
+    if(!driver){
+      throw new NotFoundException('Driver not found');
+    }
     driver.latitude = latitude;
     driver.longitude = longitude;
     return await this.driverRepository.save(driver);

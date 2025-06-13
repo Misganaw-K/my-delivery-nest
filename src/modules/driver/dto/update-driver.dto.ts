@@ -1,18 +1,7 @@
 import { IsString, IsEmail, IsPhoneNumber, IsOptional, IsDateString, IsBoolean, ValidateNested, IsLatitude, IsLongitude } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { EmergencyContactDto } from './create-driver.dto';
-import { Type } from 'class-transformer';
 
 export class UpdateDriverDto {
-  @IsOptional()
-  @IsString()
-  @ApiPropertyOptional()
-  firstName?: string;
-
-  @IsOptional()
-  @IsString()
-  @ApiPropertyOptional()
-  lastName?: string;
 
   @IsOptional()
   @IsString()
@@ -52,7 +41,7 @@ export class UpdateDriverDto {
   @IsOptional()
   @IsString()
   @ApiPropertyOptional()
-  photoPath?: string;
+  driverPhoto?: string;
 
   @IsOptional()
   @IsBoolean()
@@ -65,10 +54,12 @@ export class UpdateDriverDto {
   isProfileComplete?: boolean;
 
   @IsOptional()
-  @ApiPropertyOptional({ type: 'object' })
-  emergencyContact?: {
-    name: string;
-    relationship: string;
-    phoneNumber: string;
-  };
+  @IsString()
+  @ApiPropertyOptional()
+  emergencyContactName?: string;
+
+  @IsOptional()
+  @IsPhoneNumber()
+  @ApiPropertyOptional()
+  emergencyContactPhoneNumber?: string;
 } 

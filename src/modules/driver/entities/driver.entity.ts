@@ -10,7 +10,6 @@ import {
 } from 'typeorm';
 import { User } from '../../user/entities/user.entity';
 import { Vehicle } from '../../vehicle/entities/vehicle.entity';
-import { EmergencyContactDto } from '../dto/create-driver.dto';
 import { DriverStatus } from '../../../common/enums/driver-status.enum';
 
 @Entity('drivers')
@@ -18,32 +17,35 @@ export class Driver {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column()
+  @Column({ unique: true })
   userId: string;
 
   @Column()
-  firstName: string;
-
-  @Column()
-  lastName: string;
+  fullName: string;
 
   @Column()
   phoneNumber: string;
 
   @Column({ type: 'date' })
-  dateOfBirth: Date;
+  dateOfBirth?: Date;
+
+  @Column({ nullable: true })
+  latitude?: number;
+
+  @Column({ nullable: true })
+  longitude?: number;
 
   @Column({ nullable: true })
   address?: string;
 
-  @Column({ type: 'decimal', precision: 10, scale: 7, nullable: true })
-  latitude?: number;
-
-  @Column({ type: 'decimal', precision: 10, scale: 7, nullable: true })
-  longitude?: number;
+  @Column({ nullable: true })
+  emergencyContactName?: string;
 
   @Column({ nullable: true })
-  photoPath?: string;
+  emergencyContactPhoneNumber?: string;
+
+  @Column({ nullable: true })
+  driverPhoto?: string;
 
   @Column({ default: true })
   isActive: boolean;
@@ -54,9 +56,6 @@ export class Driver {
     default: DriverStatus.PENDING
   })
   approvalStatus: DriverStatus;
-
-  @Column({ type: 'jsonb', nullable: true })
-  emergencyContact: EmergencyContactDto;
 
   @CreateDateColumn()
   createdAt: Date;
