@@ -3,6 +3,7 @@ import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@ne
 import { OrderService } from './order.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdatePaymentTypeDto } from './dto/update-payment-type.dto';
+import { CancelOrderDto } from './dto/cancel-order.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -86,8 +87,8 @@ export class OrderController {
   @Roles(UserRole.CUSTOMER)
   @ApiOperation({ summary: 'Cancel an order' })
   @ApiResponse({ status: 200, description: 'Order cancelled successfully' })
-  async cancelOrder(@Request() req, @Param('id') orderId: string) {
-    return this.orderService.cancelOrder(orderId, req.user.id);
+  async cancelOrder(@Request() req, @Param('id') orderId: string, @Body() cancelOrderDto: CancelOrderDto) {
+    return this.orderService.cancelOrder(orderId, req.user.id, cancelOrderDto.cancellationReason);
   }
 
   @Put(':id/payment-type')

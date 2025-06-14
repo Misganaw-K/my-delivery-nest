@@ -180,6 +180,13 @@ export class Order {
   @Column({ type: 'timestamp', nullable: true })
   completedAt: Date
 
+  // Cancellation fields
+  @Column({ nullable: true })
+  cancellationReason: string
+
+  @Column({ type: 'timestamp', nullable: true })
+  cancelledAt: Date
+
   @CreateDateColumn()
   createdAt: Date
 

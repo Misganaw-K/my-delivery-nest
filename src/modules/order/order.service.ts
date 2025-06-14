@@ -430,7 +430,7 @@ export class OrderService {
     };
   }
 
-  async cancelOrder(orderId: string, customerId: string) {
+  async cancelOrder(orderId: string, customerId: string, cancellationReason?: string) {
     const order = await this.orderRepository.findOne({
       where: { id: orderId, customerId },
       relations: ['delivery'],
@@ -449,6 +449,9 @@ export class OrderService {
     }
 
     order.status = OrderStatus.CANCELLED;
+    order.cancellationReason = cancellationReason;
+    order.cancelledAt = new Date();
+    
     return this.orderRepository.save(order);
   }
 
