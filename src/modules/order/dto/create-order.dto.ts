@@ -20,6 +20,7 @@ import {
 import { ItemType } from '../../../common/enums/item-type.enum'
 import { TripType } from '../../../common/enums/trip-type.enum'
 import { DeliveryType } from '../../../common/enums/delivery-type.enum'
+import { PaymentType } from '../../../common/enums/payment-type.enum'
 import { RecipientDto } from './recipient.dto'
 import { ItemDto } from './item.dto'
 import { DestinationDto } from './destination.dto'
@@ -30,6 +31,10 @@ export class CreateOrderDto {
 
   @IsEnum(TripType)
   tripType: TripType
+
+  @IsEnum(PaymentType)
+  @IsOptional()
+  paymentType?: PaymentType = PaymentType.CASH_ON_DELIVERY
 
   @IsBoolean()
   @IsOptional()

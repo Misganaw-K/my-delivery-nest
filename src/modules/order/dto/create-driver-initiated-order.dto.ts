@@ -5,12 +5,21 @@ import { DeliveryType } from '../../../common/enums/delivery-type.enum';
 import { TripType } from '../../../common/enums/trip-type.enum';
 import { ItemType } from '../../../common/enums/item-type.enum';
 import { DestinationDto } from './destination.dto';
+import { PaymentType } from '../../../common/enums/payment-type.enum';
 
 export class CreateDriverInitiatedOrderDto {
-  @ApiProperty({ description: 'Customer ID for the order' })
+  @ApiPropertyOptional({ description: 'Customer ID for the order (optional for driver-initiated orders)' })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  customerId: string;
+  customerId?: string;
+
+  @ApiProperty({ enum: PaymentType, description: 'Payment type for the order' })
+  @IsEnum(PaymentType)
+  paymentType: PaymentType;
+
+  @ApiProperty({ description: 'Whether the order is for someone else' })
+  @IsBoolean()
+  isOrderForOthers: boolean;
 
   @ApiProperty({ description: 'Pickup address' })
   @IsString()
@@ -55,6 +64,11 @@ export class CreateDriverInitiatedOrderDto {
   @IsNotEmpty()
   packageDetails: string;
 
+  @ApiPropertyOptional({ description: 'Additional description or notes' })
+  @IsOptional()
+  @IsString()
+  description?: string;
+
   @ApiPropertyOptional({ description: 'Scheduled date and time for delivery' })
   @IsOptional()
   scheduledDateTime?: string;
@@ -92,23 +106,23 @@ export class CreateDriverInitiatedOrderDto {
   @IsNotEmpty()
   senderAddress: string;
 
-  // Receiver fields only for non-multi-destination trips
-  @ApiPropertyOptional({ description: 'Receiver name (only for non-multi-destination trips)' })
+  // Receiver fields - required only when isOrderForOthers is true
+  @ApiPropertyOptional({ description: 'Receiver name (required when isOrderForOthers is true)' })
   @IsOptional()
   @IsString()
   receiverName?: string;
 
-  @ApiPropertyOptional({ description: 'Receiver phone number (only for non-multi-destination trips)' })
+  @ApiPropertyOptional({ description: 'Receiver phone number (required when isOrderForOthers is true)' })
   @IsOptional()
   @IsString()
   receiverPhone?: string;
 
-  @ApiPropertyOptional({ description: 'Receiver email (only for non-multi-destination trips)' })
+  @ApiPropertyOptional({ description: 'Receiver email (required when isOrderForOthers is true)' })
   @IsOptional()
   @IsEmail()
   receiverEmail?: string;
 
-  @ApiPropertyOptional({ description: 'Receiver address (only for non-multi-destination trips)' })
+  @ApiPropertyOptional({ description: 'Receiver address (required when isOrderForOthers is true)' })
   @IsOptional()
   @IsString()
   receiverAddress?: string;

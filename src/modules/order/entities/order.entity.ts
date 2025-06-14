@@ -15,6 +15,7 @@ import { OrderStatus } from "../../../common/enums/order-status.enum"
 import { DeliveryType } from "../../../common/enums/delivery-type.enum"
 import { ItemType } from "../../../common/enums/item-type.enum"
 import { TripType } from "../../../common/enums/trip-type.enum"
+import { PaymentType } from "../../../common/enums/payment-type.enum"
 import { WeightUnit, QuantityUnit } from "../../../common/enums/measurement-unit.enum"
 import { RecipientInfo, Destination } from "../../../common/interfaces/recipient.interface"
 
@@ -49,6 +50,22 @@ export class Order {
     default: ItemType.PACKAGE,
   })
   itemType: ItemType
+
+  @Column({
+    type: "enum",
+    enum: PaymentType,
+    default: PaymentType.CASH_ON_DELIVERY,
+  })
+  paymentType: PaymentType
+
+  @Column({ nullable: true })
+  paymentReference: string
+
+  @Column({ nullable: true })
+  transactionId: string
+
+  @Column({ nullable: true })
+  paymentNotes: string
 
   // Sender information
   @Column({ nullable: true })
@@ -149,6 +166,19 @@ export class Order {
 
   @Column({ nullable: true })
   scheduledTime: Date
+
+  // Rating and feedback fields
+  @Column({ type: 'int', nullable: true })
+  customerRating: number
+
+  @Column({ nullable: true })
+  customerFeedback: string
+
+  @Column({ type: 'timestamp', nullable: true })
+  ratedAt: Date
+
+  @Column({ type: 'timestamp', nullable: true })
+  completedAt: Date
 
   @CreateDateColumn()
   createdAt: Date

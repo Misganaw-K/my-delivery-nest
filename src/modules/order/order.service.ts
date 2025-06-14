@@ -6,12 +6,15 @@ import { Delivery } from '../delivery/entities/delivery.entity';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { OrderStatus } from '../../common/enums/order-status.enum';
 import { DeliveryType } from '../../common/enums/delivery-type.enum';
+import { PaymentType } from '../../common/enums/payment-type.enum';
 import { CustomerService } from '../customer/customer.service';
 import { DriverService } from '../driver/driver.service';
 import { DeliveryStatus } from '../../common/enums/delivery-status.enum';
 import { CreateDriverInitiatedOrderDto } from './dto/create-driver-initiated-order.dto';
 import { TripType } from '../../common/enums/trip-type.enum';
 import { OrderFilterDto } from './dto/order-filter.dto';
+import { UpdatePaymentTypeDto } from './dto/update-payment-type.dto';
+import { DriverStatus } from '../../common/enums/driver-status.enum';
 
 @Injectable()
 export class OrderService {
@@ -142,14 +145,41 @@ export class OrderService {
   }
 
   async createDriverInitiatedOrder(driverId: string, createDriverInitiatedOrderDto: CreateDriverInitiatedOrderDto) {
-    const customer = await this.customerService.findOne(createDriverInitiatedOrderDto.customerId);
-    if (!customer) {
-      throw new NotFoundException('Customer not found');
+    let customer;
+    
+    // If customerId is provided, find the customer
+    if (createDriverInitiatedOrderDto.customerId) {
+      customer = await this.customerService.findOne(createDriverInitiatedOrderDto.customerId);
+      if (!customer) {
+        throw new NotFoundException('Customer not found');
+      }
+    } else {
+      // Create a new customer based on sender information
+      customer = await this.customerService.create({
+        phoneNumber: createDriverInitiatedOrderDto.senderPhone,
+        fullName: createDriverInitiatedOrderDto.senderName,
+        email: createDriverInitiatedOrderDto.senderEmail,
+        address: createDriverInitiatedOrderDto.senderAddress,
+        isPhoneVerified: true,
+        isProfileComplete: true,
+        latitude: createDriverInitiatedOrderDto.pickupLatitude,
+        longitude: createDriverInitiatedOrderDto.pickupLongitude,
+      });
     }
 
     const driver = await this.driverService.findById(driverId);
     if (!driver) {
       throw new NotFoundException('Driver not found');
+    }
+
+    // Check if driver is approved
+    if (driver.approvalStatus !== DriverStatus.APPROVED) {
+      throw new BadRequestException('Driver must be approved before creating orders');
+    }
+
+    // Check if driver is active
+    if (!driver.isActive) {
+      throw new BadRequestException('Driver account is not active');
     }
 
     // Calculate distance and amount based on provided data
@@ -202,6 +232,7 @@ export class OrderService {
 
     const order = this.orderRepository.create({
       ...createDriverInitiatedOrderDto,
+      customerId: customer.id,
       driverId,
       amount,
       finalAmount: amount,
@@ -209,33 +240,43 @@ export class OrderService {
       estimatedDuration: Math.round(totalDistance * 3),
       status: OrderStatus.PENDING,
       isDriverInitiated: true,
-      isOrderForOthers: true, // Driver-initiated orders are always for others
+      isOrderForOthers: createDriverInitiatedOrderDto.isOrderForOthers,
       // Manually provided sender and receiver info for driver-initiated orders
       senderName: createDriverInitiatedOrderDto.senderName,
       senderPhone: createDriverInitiatedOrderDto.senderPhone,
       senderEmail: createDriverInitiatedOrderDto.senderEmail,
       senderAddress: createDriverInitiatedOrderDto.senderAddress,
       // For multi-destination trips, receiver info comes from destinations array
+      // For isOrderForOthers=false, receiver is the same as sender
+      // For isOrderForOthers=true, use provided receiver info
       receiverName: createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION 
         ? (createDriverInitiatedOrderDto.destinations && createDriverInitiatedOrderDto.destinations.length > 0 
             ? createDriverInitiatedOrderDto.destinations[0].recipient.fullName 
             : undefined)
-        : createDriverInitiatedOrderDto.receiverName,
+        : createDriverInitiatedOrderDto.isOrderForOthers 
+          ? createDriverInitiatedOrderDto.receiverName 
+          : createDriverInitiatedOrderDto.senderName,
       receiverPhone: createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION 
         ? (createDriverInitiatedOrderDto.destinations && createDriverInitiatedOrderDto.destinations.length > 0 
             ? createDriverInitiatedOrderDto.destinations[0].recipient.phoneNumber 
             : undefined)
-        : createDriverInitiatedOrderDto.receiverPhone,
+        : createDriverInitiatedOrderDto.isOrderForOthers 
+          ? createDriverInitiatedOrderDto.receiverPhone 
+          : createDriverInitiatedOrderDto.senderPhone,
       receiverEmail: createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION 
         ? (createDriverInitiatedOrderDto.destinations && createDriverInitiatedOrderDto.destinations.length > 0 
             ? createDriverInitiatedOrderDto.destinations[0].recipient.email 
             : undefined)
-        : createDriverInitiatedOrderDto.receiverEmail,
+        : createDriverInitiatedOrderDto.isOrderForOthers 
+          ? createDriverInitiatedOrderDto.receiverEmail 
+          : createDriverInitiatedOrderDto.senderEmail,
       receiverAddress: createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION 
         ? (createDriverInitiatedOrderDto.destinations && createDriverInitiatedOrderDto.destinations.length > 0 
             ? createDriverInitiatedOrderDto.destinations[0].address 
             : undefined)
-        : createDriverInitiatedOrderDto.receiverAddress,
+        : createDriverInitiatedOrderDto.isOrderForOthers 
+          ? createDriverInitiatedOrderDto.receiverAddress 
+          : createDriverInitiatedOrderDto.senderAddress,
     });
 
     await this.orderRepository.save(order);
@@ -434,6 +475,16 @@ export class OrderService {
       throw new NotFoundException('Driver not found');
     }
 
+    // Check if driver is approved
+    if (driver.approvalStatus !== DriverStatus.APPROVED) {
+      throw new BadRequestException('Driver must be approved before accepting orders');
+    }
+
+    // Check if driver is active
+    if (!driver.isActive) {
+      throw new BadRequestException('Driver account is not active');
+    }
+
     // Create delivery record
     const delivery = this.deliveryRepository.create({
       orderId,
@@ -461,6 +512,16 @@ export class OrderService {
     const driver = await this.driverService.findById(driverId);
     if (!driver) {
       throw new NotFoundException('Driver not found');
+    }
+
+    // Check if driver is approved
+    if (driver.approvalStatus !== DriverStatus.APPROVED) {
+      throw new BadRequestException('Driver must be approved before viewing nearby orders');
+    }
+
+    // Check if driver is active
+    if (!driver.isActive) {
+      throw new BadRequestException('Driver account is not active');
     }
 
     const orders = await this.orderRepository
@@ -586,5 +647,259 @@ export class OrderService {
     // Implement the logic to calculate driver earnings based on the order amount
     // This is a placeholder and should be replaced with the actual implementation
     return amount * 0.8; // Placeholder calculation
+  }
+
+  /**
+   * Update payment type for an order
+   */
+  async updatePaymentType(orderId: string, customerId: string, updatePaymentTypeDto: UpdatePaymentTypeDto) {
+    const order = await this.orderRepository.findOne({
+      where: { id: orderId, customerId },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+
+    // Check if order can be updated (not delivered or cancelled)
+    if (order.status === OrderStatus.DELIVERED || order.status === OrderStatus.CANCELLED) {
+      throw new BadRequestException('Cannot update payment type for delivered or cancelled orders');
+    }
+
+    // Update payment type
+    order.paymentType = updatePaymentTypeDto.paymentType;
+
+    // Add payment reference if provided
+    if (updatePaymentTypeDto.paymentReference) {
+      order.paymentReference = updatePaymentTypeDto.paymentReference;
+    }
+
+    // Add transaction ID if provided
+    if (updatePaymentTypeDto.transactionId) {
+      order.transactionId = updatePaymentTypeDto.transactionId;
+    }
+
+    // Add payment notes if provided
+    if (updatePaymentTypeDto.paymentNotes) {
+      order.paymentNotes = updatePaymentTypeDto.paymentNotes;
+    }
+
+    await this.orderRepository.save(order);
+    return order;
+  }
+
+  /**
+   * Get orders by payment type
+   */
+  async getOrdersByPaymentType(paymentType: PaymentType, filterDto?: OrderFilterDto) {
+    const query = this.orderRepository
+      .createQueryBuilder('order')
+      .where('order.paymentType = :paymentType', { paymentType })
+      .leftJoinAndSelect('order.customer', 'customer')
+      .leftJoinAndSelect('order.driver', 'driver')
+      .leftJoinAndSelect('order.delivery', 'delivery')
+      .orderBy('order.createdAt', 'DESC');
+
+    if (filterDto) {
+      if (filterDto.status) {
+        query.andWhere('order.status = :status', { status: filterDto.status });
+      }
+      if (filterDto.deliveryType) {
+        query.andWhere('order.deliveryType = :deliveryType', { deliveryType: filterDto.deliveryType });
+      }
+      if (filterDto.tripType) {
+        query.andWhere('order.tripType = :tripType', { tripType: filterDto.tripType });
+      }
+      if (filterDto.search) {
+        query.andWhere(
+          '(order.pickupAddress ILIKE :search OR order.deliveryAddress ILIKE :search OR order.receiverName ILIKE :search)',
+          { search: `%${filterDto.search}%` },
+        );
+      }
+    }
+
+    const [orders, total] = await query
+      .skip((filterDto?.page - 1) * (filterDto?.limit || 10))
+      .take(filterDto?.limit || 10)
+      .getManyAndCount();
+
+    return {
+      orders,
+      pagination: {
+        total,
+        page: filterDto?.page || 1,
+        limit: filterDto?.limit || 10,
+        totalPages: Math.ceil(total / (filterDto?.limit || 10)),
+      },
+    };
+  }
+
+  /**
+   * Get payment statistics
+   */
+  async getPaymentStatistics() {
+    const paymentStats = await this.orderRepository
+      .createQueryBuilder('order')
+      .select('order.paymentType', 'paymentType')
+      .addSelect('COUNT(*)', 'count')
+      .addSelect('SUM(order.finalAmount)', 'totalAmount')
+      .groupBy('order.paymentType')
+      .getRawMany();
+
+    const totalOrders = await this.orderRepository.count();
+    const totalAmount = await this.orderRepository
+      .createQueryBuilder('order')
+      .select('SUM(order.finalAmount)', 'total')
+      .getRawOne();
+
+    return {
+      paymentStats,
+      totalOrders,
+      totalAmount: totalAmount.total || 0,
+    };
+  }
+
+  /**
+   * Complete order (called by driver after delivery)
+   */
+  async completeOrder(orderId: string, driverId: string) {
+    const order = await this.orderRepository.findOne({
+      where: { id: orderId },
+      relations: ['delivery'],
+    });
+
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+
+    if (!order.delivery || order.delivery.driverId !== driverId) {
+      throw new BadRequestException('Order is not assigned to this driver');
+    }
+
+    if (order.status !== OrderStatus.IN_TRANSIT && order.status !== OrderStatus.PICKED_UP) {
+      throw new BadRequestException('Order must be in transit or picked up to be completed');
+    }
+
+    // Update order status to DELIVERED
+    order.status = OrderStatus.DELIVERED;
+    order.completedAt = new Date();
+
+    // Update delivery status to COMPLETED
+    if (order.delivery) {
+      order.delivery.status = DeliveryStatus.COMPLETED;
+      order.delivery.isCompleted = true;
+      order.delivery.dropoffTime = new Date();
+      await this.deliveryRepository.save(order.delivery);
+    }
+
+    await this.orderRepository.save(order);
+
+    return {
+      message: 'Order completed successfully',
+      order: {
+        id: order.id,
+        status: order.status,
+        completedAt: order.completedAt,
+        delivery: order.delivery,
+      },
+    };
+  }
+
+  /**
+   * Rate delivery (called by customer after delivery)
+   */
+  async rateDelivery(orderId: string, customerId: string, rating: number, feedback?: string) {
+    const order = await this.orderRepository.findOne({
+      where: { id: orderId, customerId },
+      relations: ['delivery', 'driver'],
+    });
+
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+
+    if (order.status !== OrderStatus.DELIVERED) {
+      throw new BadRequestException('Order must be delivered before rating');
+    }
+
+    if (order.customerRating) {
+      throw new BadRequestException('Order has already been rated');
+    }
+
+    if (rating < 1 || rating > 5) {
+      throw new BadRequestException('Rating must be between 1 and 5');
+    }
+
+    // Update order with rating and feedback
+    order.customerRating = rating;
+    order.customerFeedback = feedback;
+    order.ratedAt = new Date();
+
+    await this.orderRepository.save(order);
+
+    // Update driver's average rating if driver exists
+    if (order.driverId) {
+      await this.updateDriverAverageRating(order.driverId);
+    }
+
+    return {
+      message: 'Delivery rated successfully',
+      order: {
+        id: order.id,
+        customerRating: order.customerRating,
+        customerFeedback: order.customerFeedback,
+        ratedAt: order.ratedAt,
+      },
+    };
+  }
+
+  /**
+   * Update driver's average rating
+   */
+  private async updateDriverAverageRating(driverId: string) {
+    const ratingStats = await this.orderRepository
+      .createQueryBuilder('order')
+      .select('AVG(order.customerRating)', 'averageRating')
+      .addSelect('COUNT(order.customerRating)', 'totalRatings')
+      .where('order.driverId = :driverId', { driverId })
+      .andWhere('order.customerRating IS NOT NULL')
+      .getRawOne();
+
+    const averageRating = ratingStats.averageRating ? parseFloat(ratingStats.averageRating) : 0;
+    const totalRatings = parseInt(ratingStats.totalRatings) || 0;
+
+    // Update driver's rating in driver table
+    await this.driverService.updateDriverRating(driverId, averageRating, totalRatings);
+  }
+
+  /**
+   * Get order completion statistics
+   */
+  async getOrderCompletionStats() {
+    const stats = await this.orderRepository
+      .createQueryBuilder('order')
+      .select('order.status', 'status')
+      .addSelect('COUNT(*)', 'count')
+      .groupBy('order.status')
+      .getRawMany();
+
+    const totalOrders = await this.orderRepository.count();
+    const completedOrders = await this.orderRepository.count({
+      where: { status: OrderStatus.DELIVERED },
+    });
+
+    const averageRating = await this.orderRepository
+      .createQueryBuilder('order')
+      .select('AVG(order.customerRating)', 'average')
+      .where('order.customerRating IS NOT NULL')
+      .getRawOne();
+
+    return {
+      statusBreakdown: stats,
+      totalOrders,
+      completedOrders,
+      completionRate: totalOrders > 0 ? (completedOrders / totalOrders) * 100 : 0,
+      averageRating: averageRating.average ? parseFloat(averageRating.average) : 0,
+    };
   }
 }

@@ -225,6 +225,30 @@ export class DriverService {
     };
   }
 
+  /**
+   * Update driver's average rating and total ratings
+   */
+  async updateDriverRating(driverId: string, averageRating: number, totalRatings: number) {
+    const driver = await this.findById(driverId);
+    if (!driver) {
+      throw new NotFoundException('Driver not found');
+    }
+
+    driver.averageRating = averageRating;
+    driver.totalRatings = totalRatings;
+
+    await this.driverRepository.save(driver);
+
+    return {
+      message: 'Driver rating updated successfully',
+      driver: {
+        id: driver.id,
+        averageRating: driver.averageRating,
+        totalRatings: driver.totalRatings,
+      },
+    };
+  }
+
   async updateLocation(id: string, latitude: number, longitude: number): Promise<Driver> {
     const driver = await this.findById(id);
     if(!driver){
@@ -248,12 +272,6 @@ export class DriverService {
     await this.driverRepository.remove(driver);
   }
 
-  async updateApprovalStatus(id: string, isApproved: boolean): Promise<Driver> {
-    const driver = await this.findById(id);
-    driver.approvalStatus = isApproved ? DriverStatus.APPROVED : DriverStatus.REJECTED;
-    return await this.driverRepository.save(driver);
-  }
-
   async approveDriverWithVehicle(id: string): Promise<Driver> {
     const driver = await this.findById(id);
     const vehicle = await this.vehicleRepository.findOne({ where: { driverId: id } });
@@ -264,6 +282,16 @@ export class DriverService {
 
     await this.vehicleRepository.update(vehicle.id, { status: VehicleStatus.APPROVED });
     driver.approvalStatus = DriverStatus.APPROVED;
+    driver.isPhoneVerified = true; // Set phone verification to true when approved
+    
+    return await this.driverRepository.save(driver);
+  }
+
+  async rejectDriver(id: string): Promise<Driver> {
+    const driver = await this.findById(id);
+    driver.approvalStatus = DriverStatus.REJECTED;
+    driver.isPhoneVerified = false; // Keep phone verification false when rejected
+    
     return await this.driverRepository.save(driver);
   }
 } 

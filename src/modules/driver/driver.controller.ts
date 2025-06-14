@@ -254,22 +254,6 @@ export class DriverController {
     return this.driverService.getDriverStats(id);
   }
 
-  @Put(':id/approve')
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Approve driver (Admin only)' })
-  @ApiResponse({ status: 200, description: 'Driver has been approved.' })
-  async approveDriver(@Param('id') id: string) {
-    return this.driverService.updateApprovalStatus(id, true);
-  }
-
-  @Put(':id/reject')
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Reject driver (Admin only)' })
-  @ApiResponse({ status: 200, description: 'Driver has been rejected.' })
-  async rejectDriver(@Param('id') id: string) {
-    return this.driverService.updateApprovalStatus(id, false);
-  }
-
   @Put(':id/approve-with-vehicle')
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Approve driver and their vehicle (Admin only)' })
@@ -278,5 +262,13 @@ export class DriverController {
     @Param('id') id: string,
   ) {
     return this.driverService.approveDriverWithVehicle(id);
+  }
+
+  @Put(':id/reject')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Reject driver (Admin only)' })
+  @ApiResponse({ status: 200, description: 'Driver has been rejected.' })
+  async rejectDriver(@Param('id') id: string) {
+    return this.driverService.rejectDriver(id);
   }
 } 

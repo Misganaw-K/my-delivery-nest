@@ -50,12 +50,25 @@ export class Driver {
   @Column({ default: true })
   isActive: boolean;
 
+  @Column({ default: false })
+  isPhoneVerified: boolean;
+
+  @Column({ default: false })
+  isProfileComplete: boolean;
+
   @Column({
     type: 'enum',
     enum: DriverStatus,
     default: DriverStatus.PENDING
   })
   approvalStatus: DriverStatus;
+
+  // Rating fields
+  @Column({ type: 'decimal', precision: 3, scale: 2, default: 0 })
+  averageRating: number;
+
+  @Column({ type: 'int', default: 0 })
+  totalRatings: number;
 
   @CreateDateColumn()
   createdAt: Date;

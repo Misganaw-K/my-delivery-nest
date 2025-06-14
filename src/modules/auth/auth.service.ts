@@ -160,7 +160,12 @@ export class AuthService {
 
   async driverPhoneLogin(phoneLoginDto: PhoneLoginDto) {
     const driver = await this.driverService.findByPhone(phoneLoginDto.phoneNumber)
-    
+    if(!driver){
+      throw new BadRequestException('No driver found with this phone number. Please register first.')
+    }
+    if(!driver.isPhoneVerified){
+      throw new BadRequestException('Phone number not verified. Please complete registration first.')
+    }
     // Generate and send OTP
     const { otp, expiresAt } = await this.otpService.generateOtp(phoneLoginDto.phoneNumber, OtpType.LOGIN)
     await this.otpService.sendOtp(phoneLoginDto.phoneNumber, otp, OtpType.LOGIN)
