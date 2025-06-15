@@ -13,12 +13,17 @@ export const databaseConfig: TypeOrmModuleOptions = {
 
   
   type: "postgres",
-  host: process.env.DB_HOST || "localhost",
-  port: parseInt(process.env.DB_PORT) || 5432,
-  username: process.env.DB_USERNAME || "postgres",
-  password: process.env.DB_PASSWORD || "postgres",
-  database: process.env.DB_NAME || "delivery_app",
-  ssl: false, // ← this line
+  url: process.env.DATABASE_URL, // use this only if set
+  // fallback only if url is not set
+  ...(process.env.DATABASE_URL
+    ? {}
+    : {
+        host: process.env.DB_HOST || "localhost",
+        port: parseInt(process.env.DB_PORT || "5432"),
+        username: process.env.DB_USERNAME || "postgres",
+        password: process.env.DB_PASSWORD || "postgres",
+        database: process.env.DB_NAME || "delivery_app",
+      }),
   entities: [
     User,
     OtpVerification,
