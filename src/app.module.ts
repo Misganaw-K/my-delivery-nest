@@ -6,6 +6,7 @@ import { ScheduleModule } from "@nestjs/schedule"
 import { EventEmitterModule } from "@nestjs/event-emitter"
 import { ServeStaticModule } from "@nestjs/serve-static"
 import { join } from "path"
+import { DataSource } from "typeorm"
 
 import { validate } from "./config/env.validation"
 import { databaseConfig } from "./config/database.config"
@@ -32,6 +33,20 @@ import { PushNotificationModule } from "./modules/push-notification/push-notific
 import { SharedModule } from "./modules/shared/shared.module"
 import { DatabaseModule } from "./database/database.module"
 
+// Create DataSource
+const dataSource = new DataSource({
+  type: "postgres",
+  host: "127.0.0.1",
+  port: 5432,
+  username: "postgres",
+  password: "postgres",
+  database: "delivery_app",
+  entities: databaseConfig.entities,
+  synchronize: true,
+  logging: true,
+  ssl: false
+})
+
 @Module({
   imports: [
     // Configuration
@@ -42,7 +57,12 @@ import { DatabaseModule } from "./database/database.module"
     }),
 
     // Database
-    TypeOrmModule.forRoot(databaseConfig),
+    TypeOrmModule.forRootAsync({
+      useFactory: async () => {
+        await dataSource.initialize()
+        return dataSource.options
+      },
+    }),
 
     // Database seeding and shared services
     DatabaseModule,
