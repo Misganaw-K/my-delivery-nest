@@ -11,7 +11,11 @@ import { Delivery } from "../modules/delivery/entities/delivery.entity"
 
 const config: TypeOrmModuleOptions = {
   type: "postgres",
-  url: `postgresql://${process.env.DB_USERNAME || 'postgres'}:${process.env.DB_PASSWORD || 'postgres'}@${process.env.DB_HOST || 'localhost'}:${process.env.DB_PORT || '5432'}/${process.env.DB_NAME || 'delivery_app'}`,
+  host: "127.0.0.1",
+  port: 5432,
+  username: "postgres",
+  password: "postgres",
+  database: "delivery_app",
   entities: [
     User,
     OtpVerification,
@@ -36,6 +40,12 @@ const config: TypeOrmModuleOptions = {
   }
 }
 
-console.log('Database Config URL:', config.url)
+console.log('Database Config:', {
+  host: config.host,
+  port: config.port,
+  username: config.username,
+  database: config.database,
+  type: config.type
+})
 
 export const databaseConfig = config
