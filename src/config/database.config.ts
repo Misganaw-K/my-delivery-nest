@@ -9,7 +9,7 @@ import { VehicleDocument } from "../modules/vehicle/entities/vehicle-document.en
 import { Order } from "../modules/order/entities/order.entity"
 import { Delivery } from "../modules/delivery/entities/delivery.entity"
 
-export const databaseConfig: TypeOrmModuleOptions = {
+const config: TypeOrmModuleOptions = {
   type: "postgres",
   host: process.env.DB_HOST || "localhost",
   port: parseInt(process.env.DB_PORT || "5432"),
@@ -37,3 +37,13 @@ export const databaseConfig: TypeOrmModuleOptions = {
     max: 20
   }
 }
+
+console.log('Database Config:', {
+  host: config.host,
+  port: config.port,
+  username: config.username,
+  database: config.database,
+  type: config.type
+})
+
+export const databaseConfig = config
