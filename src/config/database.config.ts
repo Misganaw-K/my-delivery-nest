@@ -9,7 +9,7 @@ import { VehicleDocument } from "../modules/vehicle/entities/vehicle-document.en
 import { Order } from "../modules/order/entities/order.entity"
 import { Delivery } from "../modules/delivery/entities/delivery.entity"
 
-const config: TypeOrmModuleOptions = {
+export const databaseConfig: TypeOrmModuleOptions = {
   type: "postgres",
   host: "127.0.0.1",
   port: 5432,
@@ -27,25 +27,7 @@ const config: TypeOrmModuleOptions = {
     Order,
     Delivery
   ],
-  synchronize: process.env.NODE_ENV !== "production",
-  logging: process.env.NODE_ENV !== "production",
-  ssl: false,
-  extra: {
-    connectionTimeoutMillis: 30000,
-    query_timeout: 30000,
-    statement_timeout: 30000,
-    idle_timeout: 30000,
-    max: 20,
-    ssl: false
-  }
+  synchronize: true,
+  logging: true,
+  ssl: false
 }
-
-console.log('Database Config:', {
-  host: config.host,
-  port: config.port,
-  username: config.username,
-  database: config.database,
-  type: config.type
-})
-
-export const databaseConfig = config

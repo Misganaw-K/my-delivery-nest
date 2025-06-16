@@ -42,30 +42,7 @@ import { DatabaseModule } from "./database/database.module"
     }),
 
     // Database
-    TypeOrmModule.forRootAsync({
-      imports: [ConfigModule],
-      useFactory: (configService: ConfigService) => ({
-        type: "postgres",
-        host: configService.get('DB_HOST') || "127.0.0.1",
-        port: configService.get('DB_PORT') || 5432,
-        username: configService.get('DB_USERNAME') || "postgres",
-        password: configService.get('DB_PASSWORD') || "postgres",
-        database: configService.get('DB_NAME') || "delivery_app",
-        entities: databaseConfig.entities,
-        synchronize: configService.get('NODE_ENV') !== "production",
-        logging: configService.get('NODE_ENV') !== "production",
-        ssl: false,
-        extra: {
-          connectionTimeoutMillis: 30000,
-          query_timeout: 30000,
-          statement_timeout: 30000,
-          idle_timeout: 30000,
-          max: 20,
-          ssl: false
-        }
-      }),
-      inject: [ConfigService],
-    }),
+    TypeOrmModule.forRoot(databaseConfig),
 
     // Database seeding and shared services
     DatabaseModule,
