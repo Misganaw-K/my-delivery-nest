@@ -1,0 +1,27 @@
+const { Client } = require('pg');
+
+const client = new Client({
+  host: '127.0.0.1',
+  port: 5432,
+  user: 'postgres',
+  password: 'postgres',
+  database: 'delivery_app'
+});
+
+async function testConnection() {
+  try {
+    console.log('Attempting to connect to database...');
+    await client.connect();
+    console.log('Connected successfully!');
+    
+    const result = await client.query('SELECT 1 as test');
+    console.log('Query result:', result.rows);
+    
+    await client.end();
+    console.log('Connection closed.');
+  } catch (error) {
+    console.error('Connection error:', error);
+  }
+}
+
+testConnection(); 

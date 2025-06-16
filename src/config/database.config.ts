@@ -29,12 +29,14 @@ const config: TypeOrmModuleOptions = {
   ],
   synchronize: process.env.NODE_ENV !== "production",
   logging: process.env.NODE_ENV !== "production",
+  ssl: false,
   extra: {
     connectionTimeoutMillis: 30000,
     query_timeout: 30000,
     statement_timeout: 30000,
     idle_timeout: 30000,
-    max: 20
+    max: 20,
+    ssl: false
   }
 }
 
