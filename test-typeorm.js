@@ -15,8 +15,6 @@ const AppDataSource = new DataSource({
     acquireTimeout: 60000,
     timeout: 60000,
   },
-  retryAttempts: 3,
-  retryDelay: 3000,
 });
 
 async function testTypeORM() {

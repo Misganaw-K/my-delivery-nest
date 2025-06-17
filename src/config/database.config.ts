@@ -11,11 +11,11 @@ import { Delivery } from "../modules/delivery/entities/delivery.entity"
 
 export const databaseConfig: TypeOrmModuleOptions = {
   type: "postgres",
-  host: "localhost",
-  port: 5432,
-  username: "postgres",
-  password: "postgres",
-  database: "delivery_app",
+  host: process.env.DB_HOST || "localhost",
+  port: parseInt(process.env.DB_PORT) || 5432,
+  username: process.env.DB_USERNAME || "postgres",
+  password: process.env.DB_PASSWORD || "postgres",
+  database: process.env.DB_NAME || "delivery_app",
   entities: [
     User,
     OtpVerification,
@@ -27,14 +27,12 @@ export const databaseConfig: TypeOrmModuleOptions = {
     Order,
     Delivery
   ],
-  synchronize: true,
-  logging: true,
-  ssl: false,
+  synchronize: process.env.NODE_ENV !== 'production',
+  logging: process.env.NODE_ENV !== 'production',
+  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
   extra: {
     connectionLimit: 10,
     acquireTimeout: 60000,
     timeout: 60000,
   },
-  retryAttempts: 3,
-  retryDelay: 3000,
 }

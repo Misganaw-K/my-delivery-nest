@@ -33,26 +33,8 @@ import { PushNotificationModule } from "./modules/push-notification/push-notific
 import { SharedModule } from "./modules/shared/shared.module"
 import { DatabaseModule } from "./database/database.module"
 
-// Create DataSource
-const dataSource = new DataSource({
-  type: "postgres",
-  host: "localhost",
-  port: 5432,
-  username: "postgres",
-  password: "postgres",
-  database: "delivery_app",
-  entities: databaseConfig.entities,
-  synchronize: true,
-  logging: true,
-  ssl: false,
-  extra: {
-    connectionLimit: 10,
-    acquireTimeout: 60000,
-    timeout: 60000,
-  },
-  retryAttempts: 3,
-  retryDelay: 3000,
-})
+// Create DataSource using the database config
+const dataSource = new DataSource(databaseConfig as any)
 
 @Module({
   imports: [
