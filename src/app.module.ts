@@ -36,7 +36,7 @@ import { DatabaseModule } from "./database/database.module"
 // Create DataSource
 const dataSource = new DataSource({
   type: "postgres",
-  host: "127.0.0.1",
+  host: "localhost",
   port: 5432,
   username: "postgres",
   password: "postgres",
@@ -44,7 +44,14 @@ const dataSource = new DataSource({
   entities: databaseConfig.entities,
   synchronize: true,
   logging: true,
-  ssl: false
+  ssl: false,
+  extra: {
+    connectionLimit: 10,
+    acquireTimeout: 60000,
+    timeout: 60000,
+  },
+  retryAttempts: 3,
+  retryDelay: 3000,
 })
 
 @Module({

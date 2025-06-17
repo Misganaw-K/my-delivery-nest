@@ -11,7 +11,7 @@ import { Delivery } from "../modules/delivery/entities/delivery.entity"
 
 export const databaseConfig: TypeOrmModuleOptions = {
   type: "postgres",
-  host: "127.0.0.1",
+  host: "localhost",
   port: 5432,
   username: "postgres",
   password: "postgres",
@@ -29,5 +29,12 @@ export const databaseConfig: TypeOrmModuleOptions = {
   ],
   synchronize: true,
   logging: true,
-  ssl: false
+  ssl: false,
+  extra: {
+    connectionLimit: 10,
+    acquireTimeout: 60000,
+    timeout: 60000,
+  },
+  retryAttempts: 3,
+  retryDelay: 3000,
 }

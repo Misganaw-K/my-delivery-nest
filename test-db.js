@@ -1,11 +1,13 @@
 const { Client } = require('pg');
 
 const client = new Client({
-  host: '127.0.0.1',
+  host: 'localhost',
   port: 5432,
   user: 'postgres',
   password: 'postgres',
-  database: 'delivery_app'
+  database: 'delivery_app',
+  connectionTimeoutMillis: 10000,
+  query_timeout: 10000,
 });
 
 async function testConnection() {
