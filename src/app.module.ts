@@ -6,7 +6,6 @@ import { ScheduleModule } from "@nestjs/schedule"
 import { EventEmitterModule } from "@nestjs/event-emitter"
 import { ServeStaticModule } from "@nestjs/serve-static"
 import { join } from "path"
-import { DataSource } from "typeorm"
 
 import { validate } from "./config/env.validation"
 import { databaseConfig } from "./config/database.config"
@@ -33,9 +32,6 @@ import { PushNotificationModule } from "./modules/push-notification/push-notific
 import { SharedModule } from "./modules/shared/shared.module"
 import { DatabaseModule } from "./database/database.module"
 
-// Create DataSource using the database config
-const dataSource = new DataSource(databaseConfig as any)
-
 @Module({
   imports: [
     // Configuration
@@ -45,12 +41,27 @@ const dataSource = new DataSource(databaseConfig as any)
       envFilePath: [".env", ".env.local"],
     }),
 
-    // Database
+    // Database - Fixed configuration
     TypeOrmModule.forRootAsync({
-      useFactory: async () => {
-        await dataSource.initialize()
-        return dataSource.options
-      },
+      imports: [ConfigModule],
+      useFactory: (configService: ConfigService) => ({
+        type: 'postgres',
+        host: configService.get('DB_HOST', 'localhost'),
+        port: configService.get('DB_PORT', 5432),
+        username: configService.get('DB_USERNAME', 'postgres'),
+        password: configService.get('DB_PASSWORD', 'postgres'),
+        database: configService.get('DB_NAME', 'delivery_app'),
+        entities: databaseConfig.entities,
+        synchronize: configService.get('NODE_ENV') !== 'production',
+        logging: configService.get('NODE_ENV') !== 'production',
+        ssl: configService.get('NODE_ENV') === 'production' ? { rejectUnauthorized: false } : false,
+        extra: {
+          connectionLimit: 10,
+          acquireTimeout: 60000,
+          timeout: 60000,
+        },
+      }),
+      inject: [ConfigService],
     }),
 
     // Database seeding and shared services
