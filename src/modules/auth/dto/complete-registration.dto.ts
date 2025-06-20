@@ -29,16 +29,6 @@ export class CompleteRegistrationDto {
   @IsOptional()
   address?: string
 
-  @ApiProperty({ example: 40.7128 })
-  @IsNumber()
-  @IsOptional()
-  latitude?: number
-
-  @ApiProperty({ example: -74.006 })
-  @IsNumber()
-  @IsOptional()
-  longitude?: number
-
   @ApiProperty({ type: 'string', format: 'binary' })
   @IsOptional()
   profileImage?: any

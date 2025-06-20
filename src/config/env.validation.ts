@@ -9,23 +9,20 @@ enum Environment {
 
 class EnvironmentVariables {
   // Required variables
-  // @IsString()
-  // DB_HOST: string
+  @IsString()
+  DB_HOST: string
 
-  // @IsNumber()
-  // DB_PORT: number
-
-  // @IsString()
-  // DB_USERNAME: string
-
-  // @IsString()
-  // DB_PASSWORD: string
-
-  // @IsString()
-  // DB_NAME: string
+  @IsNumber()
+  DB_PORT: number
 
   @IsString()
-  DATABASE_URL: string
+  DB_USERNAME: string
+
+  @IsString()
+  DB_PASSWORD: string
+
+  @IsString()
+  DB_NAME: string
 
   @IsString()
   JWT_SECRET: string

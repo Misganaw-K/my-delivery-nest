@@ -220,98 +220,88 @@ export class AuthService {
   }
 
 
-  async verifyCustomerOtp(verifyOtpDto: VerifyCustomerOtpDto) {
-    const { isValid, attempts } = await this.otpService.verifyOtp(
-      verifyOtpDto.phoneNumber,
-      verifyOtpDto.otp,
-      OtpType.REGISTRATION
-    )
+async verifyCustomerOtp(verifyOtpDto: VerifyCustomerOtpDto) {
+  const { phoneNumber, otp } = verifyOtpDto;
 
-    if (!isValid) {
-      if (attempts >= 3) {
-        throw new UnauthorizedException('Too many failed attempts. Please request a new OTP.')
-      }
-      throw new UnauthorizedException('Invalid OTP')
-    }
 
-    let user = await this.customerService.findByPhone(verifyOtpDto.phoneNumber)
-    let updatedFields: any = {}
-    let isNowVerified = false
-    let isNowProfileComplete = false
-    if (!user) {
-      throw  new BadRequestException("Customer data not dound")
-    } else {
-      // Update existing user's phone verification status if needed
-      if (!user.isPhoneVerified) {
-        updatedFields.isPhoneVerified = true
-        isNowVerified = true
-      } else {
-        isNowVerified = true
-      }
-      if (!user.isProfileComplete) {
-        updatedFields.isProfileComplete = true
-        isNowProfileComplete = true
-      } else {
-        isNowProfileComplete = true
-      }
-      if (Object.keys(updatedFields).length > 0) {
-        user = await this.customerService.update(user.id, updatedFields)
-      }
-    }
+  let user = await this.customerService.findByPhone(phoneNumber);
+  if (!user) {
+    throw new BadRequestException('Customer not found');
+  }
 
-    // Invalidate OTP after successful verification
-    await this.otpService.invalidateOtp(verifyOtpDto.phoneNumber, OtpType.REGISTRATION)
 
-    // If both verified and profile complete, treat as login and generate login token
-    if (user.isPhoneVerified && user.isProfileComplete) {
-      const payload = {
-        sub: user.id,
-        phone: user.phoneNumber,
-        role: 'customer',
-        isProfileComplete: true,
-        type: 'login'
-      }
-      return {
-        message: 'Phone verified and profile complete. Login successful.',
-        access_token: await this.jwtService.signAsync(payload),
-        user: {
-          id: user.id,
-          phoneNumber: user.phoneNumber,
-          role: 'customer',
-          isProfileComplete: true,
-        },
-      }
-    }
-
-    // Otherwise, return registration token
-    const payload = {
+  if (user.isPhoneVerified && user.isProfileComplete) {
+    const loginPayload = {
       sub: user.id,
       phone: user.phoneNumber,
       role: 'customer',
-      isProfileComplete: user.isProfileComplete || false,
-      type: 'registration'
-    }
+      type: 'login',
+    };
+
     return {
-      message: 'OTP verified. Complete your profile to finish registration.',
-      access_token: await this.jwtService.signAsync(payload),
+      message: 'Already verified. Login successful.',
+      access_token: await this.jwtService.signAsync(loginPayload),
       user: {
         id: user.id,
         phoneNumber: user.phoneNumber,
         role: 'customer',
-        isProfileComplete: user.isProfileComplete || false,
       },
+    };
+  }
+
+  let verified = await this.otpService.verifyOtp(phoneNumber, otp, OtpType.LOGIN);
+  if (!verified.isValid) {
+    verified = await this.otpService.verifyOtp(phoneNumber, otp, OtpType.REGISTRATION);
+    if (!verified.isValid) {
+      if (verified.attempts >= 3) {
+        throw new UnauthorizedException('Too many failed attempts. Please request a new OTP.');
+      }
+      throw new UnauthorizedException('Invalid OTP');
     }
   }
 
+  if (!user.isPhoneVerified) {
+    user = await this.customerService.update(user.id, { isPhoneVerified: true });
+  }
+
+
+  await this.otpService.invalidateOtp(phoneNumber, OtpType.LOGIN);
+  await this.otpService.invalidateOtp(phoneNumber, OtpType.REGISTRATION);
+
+  const isVerified = user.isPhoneVerified;
+  const isProfileComplete = user.isProfileComplete;
+
+  const payload = {
+    sub: user.id,
+    phone: user.phoneNumber,
+    role: 'customer',
+    isProfileComplete: isProfileComplete,
+    type: isProfileComplete ? 'login' : 'registration',
+  };
+
+  return {
+    message: isProfileComplete
+      ? 'Phone verified and profile complete. Login successful.'
+      : 'Phone verified. Complete your profile to finish registration.',
+    access_token: await this.jwtService.signAsync(payload),
+    user: {
+      id: user.id,
+      phoneNumber: user.phoneNumber,
+      isProfileComplete: isProfileComplete,
+      role: 'customer',
+    },
+  };
+}
+
+
   async completeCustomerRegistration(completeRegistrationDto: CompleteRegistrationDto, token: string) {
     try {
-      // Get JWT secret from environment
+    
       const jwtSecret = process.env.JWT_SECRET;
       if (!jwtSecret) {
         throw new UnauthorizedException('JWT configuration error');
       }
 
-      // Verify and decode the token
       let decoded;
       try {
         decoded = await this.jwtService.verifyAsync(token, {
@@ -332,17 +322,16 @@ export class AuthService {
         throw new UnauthorizedException('Invalid token format');
       }
 
-      // Only allow registration tokens for profile completion
       if (type !== 'registration') {
         throw new UnauthorizedException('Invalid token type. Please use the token from registration flow.');
       }
 
       const user = await this.customerService.findOne(userId);
+      console.log("user",user)
       if (!user) {
         throw new UnauthorizedException('User not found');
       }
 
-      // Update customer profile
       const updateData: Partial<CreateCustomerDto> = {
         fullName: completeRegistrationDto.fullName,
         email: completeRegistrationDto.email,
@@ -352,7 +341,6 @@ export class AuthService {
 
       const updatedUser = await this.customerService.update(userId, updateData);
 
-      // Generate new token with updated user info
       const newPayload = {
         sub: updatedUser.id,
         phone: updatedUser.phoneNumber,
@@ -387,46 +375,51 @@ export class AuthService {
     }
   }
 
-  async customerRegisterOrLogin(phoneLoginDto: PhoneLoginDto) {
-    console.log("here it is")
-    const customer = await this.customerService.findByPhone(phoneLoginDto.phoneNumber);
-    if (!customer) {
-      // Register new customer and send login OTP
-      await this.customerService.create({
-        phoneNumber: phoneLoginDto.phoneNumber,
-        isPhoneVerified: false,
-        isProfileComplete: false
-      });
-      const { otp, expiresAt } = await this.otpService.generateOtp(phoneLoginDto.phoneNumber, OtpType.LOGIN);
-      await this.otpService.sendOtp(phoneLoginDto.phoneNumber, otp, OtpType.LOGIN);
-      return {
-        message: "Registration successful. Login OTP sent.",
-        action: "register_and_login",
-        expiresAt,
-        testOtp: otp,
-      };
-    }
+ async customerRegisterOrLogin(phoneLoginDto: PhoneLoginDto) {
+  const phoneNumber = phoneLoginDto.phoneNumber;
+  let customer = await this.customerService.findByPhone(phoneNumber);
 
-    if (!customer.isPhoneVerified || !customer.isProfileComplete) {
-      // Send verification OTP if not verified or profile not complete
-      const { otp, expiresAt } = await this.otpService.generateOtp(phoneLoginDto.phoneNumber, OtpType.REGISTRATION);
-      await this.otpService.sendOtp(phoneLoginDto.phoneNumber, otp, OtpType.REGISTRATION);
-      return {
-        message: "Phone not verified or profile incomplete. Verification OTP sent.",
-        action: "verify",
-        expiresAt,
-        testOtp: otp,
-      };
-    }
+  if (!customer) {
+    customer = await this.customerService.create({
+      phoneNumber,
+      isPhoneVerified: false,
+      isProfileComplete: false,
+    });
 
-    // Already registered, verified, and profile complete: send login OTP
-    const { otp, expiresAt } = await this.otpService.generateOtp(phoneLoginDto.phoneNumber, OtpType.LOGIN);
-    await this.otpService.sendOtp(phoneLoginDto.phoneNumber, otp, OtpType.LOGIN);
+    const { otp, expiresAt } = await this.otpService.generateOtp(phoneNumber, OtpType.LOGIN);
+    await this.otpService.sendOtp(phoneNumber, otp, OtpType.LOGIN);
+
     return {
-      message: "Login OTP sent.",
-      action: "login",
+      message: 'Registration successful. verification OTP sent.',
+      action: 'register_and_login',
       expiresAt,
       testOtp: otp,
     };
   }
+
+  // 2. If existing but not verified or incomplete profile
+  if (!customer.isPhoneVerified || !customer.isProfileComplete) {
+    const { otp, expiresAt } = await this.otpService.generateOtp(phoneNumber, OtpType.REGISTRATION);
+    await this.otpService.sendOtp(phoneNumber, otp, OtpType.REGISTRATION);
+
+    return {
+      message: 'Phone not verified or profile incomplete. Verification OTP sent.',
+      action: 'verify',
+      expiresAt,
+      testOtp: otp,
+    };
+  }
+
+  // 3. Fully verified and complete profile → Send login OTP
+  const { otp, expiresAt } = await this.otpService.generateOtp(phoneNumber, OtpType.LOGIN);
+  await this.otpService.sendOtp(phoneNumber, otp, OtpType.LOGIN);
+
+  return {
+    message: 'Login OTP sent.',
+    action: 'login',
+    expiresAt,
+    testOtp: otp,
+  };
+}
+
 }

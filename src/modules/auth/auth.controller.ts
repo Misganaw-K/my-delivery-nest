@@ -123,6 +123,7 @@ export class AuthController {
     @Headers('authorization') authorization?: string,
     @UploadedFile() file?: Express.Multer.File,
   ) {
+    console.log("complate registration",completeRegistrationDto)
     if (!authorization) {
       throw new UnauthorizedException('Authorization header is required. Add token from verify-otp response.');
     }
@@ -140,6 +141,7 @@ export class AuthController {
       ...completeRegistrationDto,
       profileImage: file ? `/uploads/profiles/${file.filename}` : undefined
     };
+    console.log("registration data",registrationData)
 
     return this.authService.completeCustomerRegistration(registrationData, token);
   }

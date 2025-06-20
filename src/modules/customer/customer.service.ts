@@ -116,8 +116,6 @@ export class CustomerService {
 
   async updateLocation(customerId: string, latitude: number, longitude: number) {
     const customer = await this.findOne(customerId);
-    customer.latitude = latitude;
-    customer.longitude = longitude;
     return this.customerRepository.save(customer);
   }
 

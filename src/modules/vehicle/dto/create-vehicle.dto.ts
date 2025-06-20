@@ -2,6 +2,8 @@ import { IsString, IsNumber, IsEnum, IsOptional, IsUrl } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 enum VehicleType {
+  // MOTOR ='MOTOR',
+  // BIKE = 'BIKE',
   SEDAN = 'SEDAN',
   SUV = 'SUV',
   VAN = 'VAN',

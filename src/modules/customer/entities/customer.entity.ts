@@ -10,7 +10,7 @@ export class Customer {
   @Column({ unique: true })
   phoneNumber: string
 
-  @Column()
+  @Column({nullable:true})
   fullName: string
 
   @Column({ nullable: true })
@@ -36,12 +36,6 @@ export class Customer {
 
   @Column({ nullable: true })
   address: string
-
-  @Column("decimal", { precision: 10, scale: 8, nullable: true })
-  latitude: number
-
-  @Column("decimal", { precision: 11, scale: 8, nullable: true })
-  longitude: number
 
   @CreateDateColumn()
   createdAt: Date
