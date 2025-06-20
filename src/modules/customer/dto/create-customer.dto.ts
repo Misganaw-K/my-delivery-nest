@@ -6,7 +6,8 @@ import { Transform } from "class-transformer"
 export class CreateCustomerDto {
   @ApiProperty({ example: "John Doe" })
   @IsString()
-  fullName: string
+  @IsOptional()
+  fullName?: string
 
   @ApiProperty({ example: "john@example.com" })
   @IsEmail()
@@ -53,13 +54,4 @@ export class CreateCustomerDto {
   @IsOptional()
   profileImage?: string
 
-  @ApiProperty({ example: 40.7128 })
-  @IsNumber()
-  @IsOptional()
-  latitude?: number
-
-  @ApiProperty({ example: -74.0060 })
-  @IsNumber()
-  @IsOptional()
-  longitude?: number
 } 

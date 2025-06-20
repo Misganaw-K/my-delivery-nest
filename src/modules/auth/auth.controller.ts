@@ -32,68 +32,7 @@ export class AuthController {
     private readonly authService: AuthService
   ) {}
 
-  // Customer Registration Flow
-  @Public()
-  @Post("customer/register")
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ 
-    summary: "Start customer registration with phone number",
-    description: "Send registration OTP to customer's phone number to start registration process. Handles new registrations and incomplete registrations."
-  })
-  @ApiResponse({ 
-    status: 200, 
-    description: "Registration OTP sent successfully",
-    schema: {
-      oneOf: [
-        {
-          example: {
-            message: "Registration OTP sent successfully",
-            isNewUser: true,
-            expiresAt: "2025-06-04T19:08:10.347Z",
-            testOtp: "123456" // Only in development
-          },
-          description: "Response for new user registration"
-        },
-        {
-          example: {
-            message: "Continue your registration. New OTP sent successfully.",
-            isRegistrationIncomplete: true,
-            expiresAt: "2025-06-04T19:08:10.347Z",
-            testOtp: "123456" // Only in development
-          },
-          description: "Response for incomplete registration"
-        }
-      ]
-    }
-  })
-  @ApiResponse({
-    status: 400,
-    description: "Phone number already registered",
-    schema: {
-      oneOf: [
-        {
-          example: {
-            message: "Phone number already registered. Please use the login flow.",
-            error: "Bad Request",
-            statusCode: 400
-          },
-          description: "When phone is already registered with complete profile"
-        },
-        {
-          example: {
-            message: "Phone number already registered but profile incomplete. Please use the login flow to complete your profile.",
-            error: "Bad Request",
-            statusCode: 400
-          },
-          description: "When phone is registered but profile is incomplete"
-        }
-      ]
-    }
-  })
-  async customerRegister(@Body() phoneLoginDto: PhoneLoginDto) {
-    return this.authService.customerRegister(phoneLoginDto)
-  }
-
+ 
   @Public()
   @Post("customer/verify-otp")
   @HttpCode(HttpStatus.OK)
@@ -205,29 +144,6 @@ export class AuthController {
     return this.authService.completeCustomerRegistration(registrationData, token);
   }
 
-  // Customer Login
-  @Public()
-  @Post("customer/login")
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ 
-    summary: "Customer login with phone number",
-    description: "Send login OTP to existing customer's phone number"
-  })
-  @ApiResponse({ 
-    status: 200, 
-    description: "Login OTP sent successfully",
-    schema: {
-      example: {
-        message: "OTP sent successfully",
-        isNewUser: false,
-        expiresAt: "2025-06-04T19:08:10.347Z",
-        testOtp: "123456" // Only in development
-      }
-    }
-  })
-  async customerLogin(@Body() phoneLoginDto: PhoneLoginDto) {
-    return this.authService.customerPhoneLogin(phoneLoginDto)
-  }
 
   // Driver Authentication
   @Public()
@@ -292,5 +208,16 @@ export class AuthController {
   @ApiResponse({ status: 200, description: "Password changed successfully" })
   async changePassword(@Body() changePasswordDto: ChangePasswordDto, @Request() req) {
     return this.authService.changePassword(req.user.id, changePasswordDto)
+  }
+
+  @Public()
+  @Post("customer/register")
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ 
+    summary: "Register or login customer with phone number",
+    description: "Handles registration, verification, and login in one endpoint."
+  })
+  async customerRegisterOrLogin(@Body() phoneLoginDto: PhoneLoginDto) {
+    return this.authService.customerRegisterOrLogin(phoneLoginDto)
   }
 }

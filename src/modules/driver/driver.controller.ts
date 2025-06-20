@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, UseGuards, Query, Request, ForbiddenException, BadRequestException, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { Controller, Get, Post, Put, Patch, Delete, Body, Param, UseGuards, Query, Request, ForbiddenException, BadRequestException, UseInterceptors, UploadedFile } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { DriverService } from './driver.service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -11,6 +11,8 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
 import { AuthGuard } from '@nestjs/passport';
+import { DriverAvailabilityService } from './driver-availability.service';
+import { UpdateOnlineStatusDto, UpdateAvailabilityStatusDto, UpdateLocationAndAvailabilityDto, FindNearbyDriversDto } from './dto/update-driver-status.dto';
 
 @ApiTags('Driver Management')
 @Controller('drivers')
@@ -19,6 +21,7 @@ import { AuthGuard } from '@nestjs/passport';
 export class DriverController {
   constructor(
     private readonly driverService: DriverService,
+    private readonly driverAvailabilityService: DriverAvailabilityService,
   ) {}
 
   @Post('register')
@@ -270,5 +273,107 @@ export class DriverController {
   @ApiResponse({ status: 200, description: 'Driver has been rejected.' })
   async rejectDriver(@Param('id') id: string) {
     return this.driverService.rejectDriver(id);
+  }
+
+  // New availability endpoints
+  @Patch(':id/online-status')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: 'Update driver online status' })
+  @ApiResponse({ status: 200, description: 'Online status updated successfully' })
+  async updateOnlineStatus(
+    @Param('id') id: string,
+    @Body() updateOnlineStatusDto: UpdateOnlineStatusDto,
+    @Request() req
+  ) {
+    // Drivers can only update their own online status
+    if (req.user.id !== id) {
+      throw new ForbiddenException("You can only update your own online status");
+    }
+    return this.driverAvailabilityService.updateOnlineStatus(id, updateOnlineStatusDto.isOnline);
+  }
+
+  @Patch(':id/availability-status')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: 'Update driver availability status' })
+  @ApiResponse({ status: 200, description: 'Availability status updated successfully' })
+  async updateAvailabilityStatus(
+    @Param('id') id: string,
+    @Body() updateAvailabilityStatusDto: UpdateAvailabilityStatusDto,
+    @Request() req
+  ) {
+    // Drivers can only update their own availability status
+    if (req.user.id !== id) {
+      throw new ForbiddenException("You can only update your own availability status");
+    }
+    return this.driverAvailabilityService.updateAvailabilityStatus(id, updateAvailabilityStatusDto.isAvailable);
+  }
+
+  @Put(':id/location-and-availability')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: 'Update driver location and availability' })
+  @ApiResponse({ status: 200, description: 'Location and availability updated successfully' })
+  async updateLocationAndAvailability(
+    @Param('id') id: string,
+    @Body() updateLocationAndAvailabilityDto: UpdateLocationAndAvailabilityDto,
+    @Request() req
+  ) {
+    // Drivers can only update their own location and availability
+    if (req.user.id !== id) {
+      throw new ForbiddenException("You can only update your own location and availability");
+    }
+    return this.driverAvailabilityService.updateLocationAndAvailability(
+      id,
+      updateLocationAndAvailabilityDto.latitude,
+      updateLocationAndAvailabilityDto.longitude,
+      updateLocationAndAvailabilityDto.isAvailable
+    );
+  }
+
+  @Get(':id/status')
+  @Roles(UserRole.DRIVER, UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get driver status summary' })
+  @ApiResponse({ status: 200, description: 'Driver status retrieved successfully' })
+  async getDriverStatus(@Param('id') id: string, @Request() req) {
+    // Drivers can only view their own status, admins can view any driver's status
+    if (req.user.role === UserRole.DRIVER && req.user.id !== id) {
+      throw new ForbiddenException("You can only view your own status");
+    }
+    return this.driverAvailabilityService.getDriverStatus(id);
+  }
+
+  // Customer endpoints for finding nearby drivers
+  @Get('nearby/available')
+  @Roles(UserRole.CUSTOMER)
+  @ApiOperation({ summary: 'Find nearby available drivers (Customer)' })
+  @ApiResponse({ status: 200, description: 'Nearby drivers retrieved successfully' })
+  async findNearbyAvailableDrivers(@Query() findNearbyDriversDto: FindNearbyDriversDto) {
+    return this.driverAvailabilityService.findNearbyAvailableDrivers(
+      findNearbyDriversDto.latitude,
+      findNearbyDriversDto.longitude,
+      findNearbyDriversDto.radius,
+      findNearbyDriversDto.limit
+    );
+  }
+
+  // Admin endpoints for monitoring
+  @Get('online/count')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get count of online drivers (Admin only)' })
+  @ApiResponse({ status: 200, description: 'Online drivers count retrieved successfully' })
+  async getOnlineDriversCount() {
+    const count = await this.driverAvailabilityService.getOnlineDriversCount();
+    return { onlineDriversCount: count };
+  }
+
+  @Get('area/:latitude/:longitude')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get drivers in specific area (Admin only)' })
+  @ApiResponse({ status: 200, description: 'Drivers in area retrieved successfully' })
+  async getDriversInArea(
+    @Param('latitude') latitude: number,
+    @Param('longitude') longitude: number,
+    @Query('radius') radius: number = 5
+  ) {
+    return this.driverAvailabilityService.getDriversInArea(latitude, longitude, radius);
   }
 } 

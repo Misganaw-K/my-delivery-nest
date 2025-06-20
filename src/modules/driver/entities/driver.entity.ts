@@ -63,6 +63,19 @@ export class Driver {
   })
   approvalStatus: DriverStatus;
 
+  // Driver availability and online status
+  @Column({ default: false })
+  isOnline: boolean;
+
+  @Column({ default: false })
+  isAvailable: boolean;
+
+  @Column({ type: 'timestamp', nullable: true })
+  lastOnlineAt: Date;
+
+  @Column({ type: 'timestamp', nullable: true })
+  lastLocationUpdate: Date;
+
   // Rating fields
   @Column({ type: 'decimal', precision: 3, scale: 2, default: 0 })
   averageRating: number;

@@ -206,4 +206,38 @@ export class OrderController {
   async getOrderCompletionStats() {
     return this.orderService.getOrderCompletionStats();
   }
+
+  @Post('with-driver-availability')
+  @Roles(UserRole.CUSTOMER)
+  @ApiOperation({ summary: 'Create order with driver availability check (Customer)' })
+  @ApiResponse({ status: 201, description: 'Order created with available drivers' })
+  async createOrderWithDriverAvailability(
+    @Request() req,
+    @Body() createOrderDto: CreateOrderDto,
+    @Query('customerLatitude') customerLatitude: number,
+    @Query('customerLongitude') customerLongitude: number,
+  ) {
+    return this.orderService.createOrderWithDriverAvailability(
+      req.user.id,
+      createOrderDto,
+      customerLatitude,
+      customerLongitude
+    );
+  }
+
+  @Post('with-driver-selection')
+  @Roles(UserRole.CUSTOMER)
+  @ApiOperation({ summary: 'Create order with specific driver selection (Customer)' })
+  @ApiResponse({ status: 201, description: 'Order created and assigned to selected driver' })
+  async createOrderWithDriverSelection(
+    @Request() req,
+    @Body() createOrderDto: CreateOrderDto,
+    @Query('selectedDriverId') selectedDriverId: string,
+  ) {
+    return this.orderService.createOrderWithDriverSelection(
+      req.user.id,
+      createOrderDto,
+      selectedDriverId
+    );
+  }
 }

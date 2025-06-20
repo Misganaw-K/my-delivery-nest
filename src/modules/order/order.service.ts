@@ -15,6 +15,7 @@ import { TripType } from '../../common/enums/trip-type.enum';
 import { OrderFilterDto } from './dto/order-filter.dto';
 import { UpdatePaymentTypeDto } from './dto/update-payment-type.dto';
 import { DriverStatus } from '../../common/enums/driver-status.enum';
+import { DriverAvailabilityService } from '../driver/driver-availability.service';
 
 @Injectable()
 export class OrderService {
@@ -25,6 +26,7 @@ export class OrderService {
     private readonly deliveryRepository: Repository<Delivery>,
     private readonly customerService: CustomerService,
     private readonly driverService: DriverService,
+    private readonly driverAvailabilityService: DriverAvailabilityService,
   ) {}
 
   async createOrder(customerId: string, createOrderDto: CreateOrderDto) {
@@ -162,8 +164,6 @@ export class OrderService {
         address: createDriverInitiatedOrderDto.senderAddress,
         isPhoneVerified: true,
         isProfileComplete: true,
-        latitude: createDriverInitiatedOrderDto.pickupLatitude,
-        longitude: createDriverInitiatedOrderDto.pickupLongitude,
       });
     }
 
@@ -903,6 +903,91 @@ export class OrderService {
       completedOrders,
       completionRate: totalOrders > 0 ? (completedOrders / totalOrders) * 100 : 0,
       averageRating: averageRating.average ? parseFloat(averageRating.average) : 0,
+    };
+  }
+
+  async createOrderWithDriverAvailability(
+    customerId: string, 
+    createOrderDto: CreateOrderDto,
+    customerLatitude: number,
+    customerLongitude: number
+  ) {
+    const customer = await this.customerService.findOne(customerId);
+    if (!customer) {
+      throw new NotFoundException('Customer not found');
+    }
+
+    // First, check if there are available drivers within 1km radius
+    const nearbyDrivers = await this.driverAvailabilityService.findNearbyAvailableDrivers(
+      customerLatitude,
+      customerLongitude,
+      1, // 1km radius
+      5  // Limit to 5 drivers
+    );
+
+    if (nearbyDrivers.length === 0) {
+      throw new BadRequestException('No drivers available within 1km radius. Please try again later or expand your search area.');
+    }
+
+    // Create the order as usual
+    const order = await this.createOrder(customerId, createOrderDto);
+
+    // Return order with available drivers information
+    return {
+      order,
+      availableDrivers: nearbyDrivers,
+      message: `Found ${nearbyDrivers.length} driver(s) available within 1km radius`
+    };
+  }
+
+  async createOrderWithDriverSelection(
+    customerId: string,
+    createOrderDto: CreateOrderDto,
+    selectedDriverId: string
+  ) {
+    const customer = await this.customerService.findOne(customerId);
+    if (!customer) {
+      throw new NotFoundException('Customer not found');
+    }
+
+    // Verify the selected driver is available
+    const driver = await this.driverService.findById(selectedDriverId);
+    if (!driver) {
+      throw new NotFoundException('Selected driver not found');
+    }
+
+    if (!driver.isOnline || !driver.isAvailable) {
+      throw new BadRequestException('Selected driver is not available');
+    }
+
+    // Check if driver is within 1km radius
+    const distance = this.calculateDistance(
+      createOrderDto.pickupLatitude,
+      createOrderDto.pickupLongitude,
+      driver.latitude,
+      driver.longitude
+    );
+
+    if (distance > 1) {
+      throw new BadRequestException('Selected driver is not within 1km radius');
+    }
+
+    // Create the order
+    const order = await this.createOrder(customerId, createOrderDto);
+
+    // Automatically assign the selected driver
+    const assignedOrder = await this.assignDriver(order.id, selectedDriverId);
+
+    return {
+      order: assignedOrder,
+      assignedDriver: {
+        id: driver.id,
+        fullName: driver.fullName,
+        phoneNumber: driver.phoneNumber,
+        averageRating: driver.averageRating,
+        estimatedArrivalTime: Math.round(distance * 3), // 3 minutes per km
+      },
+      message: 'Order created and assigned to selected driver'
     };
   }
 }
