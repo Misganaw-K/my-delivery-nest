@@ -10,30 +10,20 @@ export class UpdateUserDto {
   @ApiProperty({ example: "john@example.com", required: false })
   @IsEmail()
   @IsOptional()
-  email?: string
+  email: string
 
   @ApiProperty({ example: "123 Main St, City, State", required: false })
   @IsString()
   @IsOptional()
   address?: string
 
-  @ApiProperty({ example: 40.7128, required: false })
-  @IsNumber()
-  @IsOptional()
-  latitude?: number
-
-  @ApiProperty({ example: -74.006, required: false })
-  @IsNumber()
-  @IsOptional()
-  longitude?: number
-
   @ApiProperty({ example: "profile-image-url.jpg", required: false })
   @IsString()
   @IsOptional()
   profileImage?: string
 
-  @ApiProperty({ example: "fcm-token-string", required: false })
+  @ApiProperty({ example: "+2519876543", required: false })
   @IsString()
   @IsOptional()
-  fcmToken?: string
+  phoneNumber?: string
 }

@@ -65,7 +65,7 @@ export class UserService {
         "user.updatedAt",
       ])
 
-    // Apply filters
+
     if (role) {
       query.andWhere("user.role = :role", { role })
     }
@@ -122,11 +122,6 @@ export class UserService {
     const updatedUser = await this.userRepository.save(user)
 
     return this.sanitizeUser(updatedUser)
-  }
-
-  // Utility methods
-  async updateFcmToken(userId: string, fcmToken: string): Promise<void> {
-    await this.userRepository.update(userId, { fcmToken })
   }
 
   async getUsersByRole(role: UserRole): Promise<User[]> {

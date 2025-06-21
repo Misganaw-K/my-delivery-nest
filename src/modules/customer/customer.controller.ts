@@ -1,4 +1,4 @@
-import { Controller, Get, Patch, Param, Delete, Body, Request, UseGuards, Query, ForbiddenException } from "@nestjs/common"
+import { Controller, Get, Patch, Param, Delete, Body, Request, UseGuards, Query,ParseIntPipe, ForbiddenException } from "@nestjs/common"
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery, ApiConsumes } from "@nestjs/swagger"
 import { CustomerService } from "./customer.service"
 import { UpdateCustomerDto } from "./dto/update-customer.dto"
@@ -13,6 +13,7 @@ import { UploadedFile } from "@nestjs/common"
 import { UpdateCustomerProfileDto } from "./dto/update-customer-profile.dto"
 import { UseInterceptors } from "@nestjs/common"
 
+
 @ApiTags("Customer Management")
 @Controller("customers")
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -20,25 +21,33 @@ import { UseInterceptors } from "@nestjs/common"
 export class CustomerController {
   constructor(private readonly customerService: CustomerService) {}
 
-  @Get("dashboard")
-  @Roles(UserRole.CUSTOMER)
-  @ApiOperation({ summary: "Get customer's dashboard data" })
-  @ApiResponse({ status: 200, description: "Dashboard data retrieved successfully" })
-  async getCustomerDashboard(@Request() req) {
-    return this.customerService.getDashboardData(req.user.id)
-  }
+@Get('dashboard')
+@Roles(UserRole.CUSTOMER)
+@ApiOperation({ summary: "Get customer's dashboard data" })
+@ApiResponse({ status: 200, description: "Dashboard data retrieved successfully" })
+async getCustomerDashboard(@Request() req) {
+  return this.customerService.getDashboardData(req.user.id);
+}
 
-  @Get("admin-dashboard")
+@Get(':id') // generic fallback, placed last
+getCustomerById(@Param('id') id: string) {
+  return this.customerService.findOne(id);
+}
+
+
+  @Get("paginate")
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: "Get admin's customer dashboard data" })
   @ApiResponse({ status: 200, description: "Admin dashboard data retrieved successfully" })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   async getAdminDashboard(
-    @Query('page') page: number = 1,
-    @Query('limit') limit: number = 10
+    @Query('page', new ParseIntPipe({ optional: true })) page?: number,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit?: number
   ) {
-    return this.customerService.getAdminDashboardData(page, limit)
+    const currentPage = page ?? 1;
+    const currentLimit = limit ?? 10;
+    return this.customerService.getAdminDashboardData(currentPage, currentLimit);
   }
 
   @Get("profile")
@@ -48,6 +57,8 @@ export class CustomerController {
   async getProfile(@Request() req) {
     return this.customerService.findOne(req.user.id)
   }
+
+  //update profile
 
   @Patch("profile")
   @Roles(UserRole.CUSTOMER)
@@ -62,8 +73,6 @@ export class CustomerController {
         email: "john@example.com",
         phoneNumber: "+251911234567",
         address: "123 Main St",
-        latitude: 40.7128,
-        longitude: -74.006,
         isPhoneVerified: true,
         isProfileComplete: true,
         isActive: true,
@@ -120,10 +129,10 @@ export class CustomerController {
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   findAll(
-    @Query('page') page: number = 1,
-    @Query('limit') limit: number = 10
+    @Query('page', new ParseIntPipe({ optional: true })) page = 1,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit = 10
   ) {
-    return this.customerService.findAll(page, limit)
+    return this.customerService.findAll(page, limit);
   }
 
   @Get(":id")
@@ -205,18 +214,4 @@ export class CustomerController {
     return this.customerService.remove(id)
   }
 
-  @Patch(":id/location")
-  @Roles(UserRole.CUSTOMER)
-  @ApiOperation({ summary: "Update customer location (Customer only)" })
-  @ApiResponse({ status: 200, description: "Location updated successfully" })
-  async updateLocation(
-    @Param("id") id: string,
-    @Body() location: { latitude: number; longitude: number },
-    @Request() req
-  ) {
-    if (req.user.id !== id) {
-      throw new ForbiddenException("You can only update your own location")
-    }
-    return this.customerService.updateLocation(id, location.latitude, location.longitude)
-  }
 } 

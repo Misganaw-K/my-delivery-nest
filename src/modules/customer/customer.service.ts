@@ -114,10 +114,7 @@ export class CustomerService {
     };
   }
 
-  async updateLocation(customerId: string, latitude: number, longitude: number) {
-    const customer = await this.findOne(customerId);
-    return this.customerRepository.save(customer);
-  }
+ 
 
   async getDashboardData(customerId: string) {
     const customer = await this.customerRepository.findOne({

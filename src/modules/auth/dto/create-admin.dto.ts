@@ -14,4 +14,8 @@ export class CreateAdminDto {
   @ApiProperty({ example: "John Admin" })
   @IsString()
   fullName: string
+
+  @ApiProperty({ example: "+251989098765" })
+  @IsString()
+  phoneNumber: string
 }
