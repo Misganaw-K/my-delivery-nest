@@ -10,7 +10,6 @@ import { FileInterceptor } from "@nestjs/platform-express"
 import { diskStorage } from "multer"
 import { extname } from "path"
 import { UploadedFile } from "@nestjs/common"
-import { UpdateCustomerProfileDto } from "./dto/update-customer-profile.dto"
 import { UseInterceptors } from "@nestjs/common"
 
 
@@ -54,38 +53,12 @@ getCustomerById(@Param('id') id: string) {
   @Roles(UserRole.CUSTOMER)
   @ApiOperation({ summary: "Get current customer's profile" })
   @ApiResponse({ status: 200, description: "Profile retrieved successfully" })
-  async getProfile(@Request() req) {
-    return this.customerService.findOne(req.user.id)
-  }
-
-  //update profile
+async getProfile(@Request() req) {
+  console.log('🛠️ Debug - req.user:', req.user); // Add this line
+  return this.customerService.findOne(req.user.id);
+}
 
   @Patch("profile")
-  @Roles(UserRole.CUSTOMER)
-  @ApiOperation({ summary: "Update current customer's profile" })
-  @ApiResponse({ 
-    status: 200, 
-    description: "Profile updated successfully",
-    schema: {
-      example: {
-        id: "uuid",
-        fullName: "John Doe",
-        email: "john@example.com",
-        phoneNumber: "+251911234567",
-        address: "123 Main St",
-        isPhoneVerified: true,
-        isProfileComplete: true,
-        isActive: true,
-        createdAt: "2025-06-05T08:52:48.000Z",
-        updatedAt: "2025-06-05T08:52:48.000Z"
-      }
-    }
-  })
-  async updateProfile(@Request() req, @Body() updateCustomerDto: UpdateCustomerDto) {
-    return this.customerService.update(req.user.id, updateCustomerDto)
-  }
-
-  @Patch("profile/photo")
   @Roles(UserRole.CUSTOMER)
   @ApiOperation({ summary: "Update customer profile with photo" })
   @ApiConsumes('multipart/form-data')
@@ -113,7 +86,7 @@ getCustomerById(@Param('id') id: string) {
   async updateProfilePhoto(
     @Request() req,
     @UploadedFile() file: Express.Multer.File,
-    @Body() updateCustomerProfileDto: UpdateCustomerProfileDto
+    @Body() updateCustomerProfileDto: UpdateCustomerDto
   ) {
     const profileData = {
       ...updateCustomerProfileDto,

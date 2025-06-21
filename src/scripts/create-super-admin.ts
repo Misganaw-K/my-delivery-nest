@@ -15,7 +15,7 @@ async function bootstrap() {
   const superAdmin = {
     email: 'admin@shega.com',
     phoneNumber: '+251911111111',
-    password: 'Admin123',  // Simpler password
+    password: 'Admin123',
     fullName: 'Super Admin',
     role: UserRole.ADMIN,
     isPhoneVerified: true,
