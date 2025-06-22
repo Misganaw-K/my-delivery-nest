@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Put, Delete, Body, Param, Query, UseGuards, Request } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, Query, UseGuards, Request, UseInterceptors, UploadedFiles } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { OrderService } from './order.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -15,6 +15,9 @@ import { OrderFilterDto } from './dto/order-filter.dto';
 import { DeliveryType } from '../../common/enums/delivery-type.enum';
 import { TripType } from '../../common/enums/trip-type.enum';
 import { RateDeliveryDto } from './dto/rate-delivery.dto';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname } from 'path';
 
 @ApiTags('Orders')
 @Controller('orders')
@@ -52,9 +55,72 @@ export class OrderController {
       }
     }
   })
-  async createOrder(@Request() req, @Body() createOrderDto: CreateOrderDto) {
-    console.log('Creating order with DTO:', JSON.stringify(createOrderDto, null, 2));
-    console.log('User ID:', req.user.id);
+  @UseInterceptors(FileFieldsInterceptor([
+    // Accept files for items[].photos and destinations[].items[].photos
+    { name: 'itemPhotos[0]', maxCount: 10 },
+    { name: 'itemPhotos[1]', maxCount: 10 },
+    { name: 'itemPhotos[2]', maxCount: 10 },
+    { name: 'itemPhotos[3]', maxCount: 10 },
+    { name: 'itemPhotos[4]', maxCount: 10 },
+    { name: 'destinationItemPhotos[0][0]', maxCount: 10 },
+    { name: 'destinationItemPhotos[0][1]', maxCount: 10 },
+    { name: 'destinationItemPhotos[1][0]', maxCount: 10 },
+    { name: 'destinationItemPhotos[1][1]', maxCount: 10 },
+    { name: 'destinationItemPhotos[2][0]', maxCount: 10 },
+    { name: 'destinationItemPhotos[2][1]', maxCount: 10 },
+    // Add more as needed for your expected max destinations/items
+  ], {
+    storage: diskStorage({
+      destination: './uploads/order-items',
+      filename: (req, file, cb) => {
+        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+        cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
+      }
+    }),
+    fileFilter: (req, file, cb) => {
+      if (!file.originalname.match(/\.(jpg|jpeg|png)$/)) {
+        return cb(new Error('Only image files are allowed!'), false);
+      }
+      cb(null, true);
+    },
+    limits: {
+      fileSize: 5 * 1024 * 1024 // 5MB limit
+    }
+  }))
+  async createOrder(
+    @Request() req,
+    @Body() createOrderDto: CreateOrderDto,
+    @UploadedFiles() files: Record<string, Express.Multer.File[]>
+  ) {
+    // Map uploaded files to the correct DTO fields for single-destination items ONLY if isOrderForOthers is true
+    if (createOrderDto.items) {
+      if (createOrderDto.isOrderForOthers) {
+        createOrderDto.items.forEach((item, idx) => {
+          const key = `itemPhotos[${idx}]`;
+          if (files[key]) {
+            item.photos = files[key].map(f => `/uploads/order-items/${f.filename}`);
+          }
+        });
+      } else {
+        // If not for others, ensure no photos are set
+        createOrderDto.items.forEach(item => {
+          item.photos = [];
+        });
+      }
+    }
+    // Map uploaded files to the correct DTO fields for multi-destination items
+    if (createOrderDto.destinations) {
+      createOrderDto.destinations.forEach((dest, destIdx) => {
+        if (dest.items) {
+          dest.items.forEach((item, itemIdx) => {
+            const key = `destinationItemPhotos[${destIdx}][${itemIdx}]`;
+            if (files[key]) {
+              item.photos = files[key].map(f => `/uploads/order-items/${f.filename}`);
+            }
+          });
+        }
+      });
+    }
     return this.orderService.createOrder(req.user.id, createOrderDto);
   }
 
@@ -207,23 +273,6 @@ export class OrderController {
     return this.orderService.getOrderCompletionStats();
   }
 
-  @Post('with-driver-availability')
-  @Roles(UserRole.CUSTOMER)
-  @ApiOperation({ summary: 'Create order with driver availability check (Customer)' })
-  @ApiResponse({ status: 201, description: 'Order created with available drivers' })
-  async createOrderWithDriverAvailability(
-    @Request() req,
-    @Body() createOrderDto: CreateOrderDto,
-    @Query('customerLatitude') customerLatitude: number,
-    @Query('customerLongitude') customerLongitude: number,
-  ) {
-    return this.orderService.createOrderWithDriverAvailability(
-      req.user.id,
-      createOrderDto,
-      customerLatitude,
-      customerLongitude
-    );
-  }
 
   @Post('with-driver-selection')
   @Roles(UserRole.CUSTOMER)

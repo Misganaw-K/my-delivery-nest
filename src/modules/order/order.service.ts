@@ -15,7 +15,6 @@ import { TripType } from '../../common/enums/trip-type.enum';
 import { OrderFilterDto } from './dto/order-filter.dto';
 import { UpdatePaymentTypeDto } from './dto/update-payment-type.dto';
 import { DriverStatus } from '../../common/enums/driver-status.enum';
-import { DriverAvailabilityService } from '../driver/driver-availability.service';
 
 @Injectable()
 export class OrderService {
@@ -26,7 +25,6 @@ export class OrderService {
     private readonly deliveryRepository: Repository<Delivery>,
     private readonly customerService: CustomerService,
     private readonly driverService: DriverService,
-    private readonly driverAvailabilityService: DriverAvailabilityService,
   ) {}
 
   async createOrder(customerId: string, createOrderDto: CreateOrderDto) {
@@ -906,39 +904,6 @@ export class OrderService {
     };
   }
 
-  async createOrderWithDriverAvailability(
-    customerId: string, 
-    createOrderDto: CreateOrderDto,
-    customerLatitude: number,
-    customerLongitude: number
-  ) {
-    const customer = await this.customerService.findOne(customerId);
-    if (!customer) {
-      throw new NotFoundException('Customer not found');
-    }
-
-    // First, check if there are available drivers within 1km radius
-    const nearbyDrivers = await this.driverAvailabilityService.findNearbyAvailableDrivers(
-      customerLatitude,
-      customerLongitude,
-      1, // 1km radius
-      5  // Limit to 5 drivers
-    );
-
-    if (nearbyDrivers.length === 0) {
-      throw new BadRequestException('No drivers available within 1km radius. Please try again later or expand your search area.');
-    }
-
-    // Create the order as usual
-    const order = await this.createOrder(customerId, createOrderDto);
-
-    // Return order with available drivers information
-    return {
-      order,
-      availableDrivers: nearbyDrivers,
-      message: `Found ${nearbyDrivers.length} driver(s) available within 1km radius`
-    };
-  }
 
   async createOrderWithDriverSelection(
     customerId: string,

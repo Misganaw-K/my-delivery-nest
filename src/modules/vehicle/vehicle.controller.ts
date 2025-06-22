@@ -139,30 +139,6 @@ export class VehicleController {
     return this.vehicleService.getAllVehicles(pageNum, limitNum, status)
   }
 
-  @Put(':id/approve')
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Approve vehicle (Admin only)' })
-  @ApiResponse({ status: 200, description: 'Vehicle approved successfully' })
-  async approveVehicle(@Param('id') id: string) {
-    return this.vehicleService.approveVehicle(id);
-  }
-
-  @Put(":id/reject")
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: "Reject vehicle (Admin only)" })
-  @ApiResponse({ status: 200, description: "Vehicle rejected successfully" })
-  async rejectVehicle(@Param('id') id: string, @Body() body: { reason: string }) {
-    return this.vehicleService.rejectVehicle(id, body.reason)
-  }
-
-  @Put(":id/suspend")
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: "Suspend vehicle (Admin only)" })
-  @ApiResponse({ status: 200, description: "Vehicle suspended successfully" })
-  async suspendVehicle(@Param('id') id: string, @Body() body: { reason: string }) {
-    return this.vehicleService.suspendVehicle(id, body.reason)
-  }
-
   @Post(':id/documents')
   @UseInterceptors(
     FileFieldsInterceptor(

@@ -16,6 +16,7 @@ import {
   IsPhoneNumber,
   IsEmail,
   ValidateIf,
+  IsDefined,
 } from 'class-validator'
 import { ItemType } from '../../../common/enums/item-type.enum'
 import { TripType } from '../../../common/enums/trip-type.enum'
@@ -68,8 +69,8 @@ export class CreateOrderDto {
   @Max(180)
   deliveryLongitude: number
 
-  @ValidateIf(o => o.tripType === TripType.ROUND_TRIP)
-  @IsOptional()
+  @ValidateIf(o => o.isOrderForOthers === true)
+  @IsDefined()
   @ValidateNested()
   @Type(() => RecipientDto)
   deliveryRecipient?: RecipientDto
@@ -106,6 +107,12 @@ export class CreateOrderDto {
   @IsOptional()
   @IsString()
   promoCode?: string
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ItemDto)
+  items?: ItemDto[];
 }
 
 export class CreateDriverInitiatedOrderDto extends CreateOrderDto {

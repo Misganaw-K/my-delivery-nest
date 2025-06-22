@@ -230,24 +230,5 @@ export class VehicleService {
     return await this.vehicleRepository.save(vehicle);
   }
 
-  async approveVehicle(id: string): Promise<Vehicle> {
-    const vehicle = await this.findOne(id);
-    vehicle.status = VehicleStatus.APPROVED;
-    vehicle.rejectionReason = null;
-    return await this.vehicleRepository.save(vehicle);
-  }
 
-  async rejectVehicle(id: string, reason: string): Promise<Vehicle> {
-    const vehicle = await this.findOne(id);
-    vehicle.status = VehicleStatus.REJECTED;
-    vehicle.rejectionReason = reason;
-    return await this.vehicleRepository.save(vehicle);
-  }
-
-  async suspendVehicle(id: string, reason: string): Promise<Vehicle> {
-    const vehicle = await this.findOne(id);
-    vehicle.status = VehicleStatus.SUSPENDED;
-    vehicle.suspensionReason = reason;
-    return await this.vehicleRepository.save(vehicle);
-  }
 }

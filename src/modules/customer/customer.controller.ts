@@ -1,4 +1,4 @@
-import { Controller, Get, Patch, Param, Delete, Body, Request, UseGuards, Query,ParseIntPipe, ForbiddenException } from "@nestjs/common"
+import { Controller, Get, Patch, Param, Delete, Body, Request, UseGuards, Query, ParseIntPipe, ForbiddenException, UploadedFile, UseInterceptors } from "@nestjs/common"
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery, ApiConsumes } from "@nestjs/swagger"
 import { CustomerService } from "./customer.service"
 import { UpdateCustomerDto } from "./dto/update-customer.dto"
@@ -6,11 +6,6 @@ import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard"
 import { RolesGuard } from "../../common/guards/roles.guard"
 import { Roles } from "../../common/decorators/roles.decorator"
 import { UserRole } from "../../common/enums/user-role.enum"
-import { FileInterceptor } from "@nestjs/platform-express"
-import { diskStorage } from "multer"
-import { extname } from "path"
-import { UploadedFile } from "@nestjs/common"
-import { UseInterceptors } from "@nestjs/common"
 
 
 @ApiTags("Customer Management")
@@ -20,81 +15,17 @@ import { UseInterceptors } from "@nestjs/common"
 export class CustomerController {
   constructor(private readonly customerService: CustomerService) {}
 
-@Get('dashboard')
-@Roles(UserRole.CUSTOMER)
-@ApiOperation({ summary: "Get customer's dashboard data" })
-@ApiResponse({ status: 200, description: "Dashboard data retrieved successfully" })
-async getCustomerDashboard(@Request() req) {
-  return this.customerService.getDashboardData(req.user.id);
-}
-
-@Get(':id') // generic fallback, placed last
-getCustomerById(@Param('id') id: string) {
-  return this.customerService.findOne(id);
-}
 
 
-  @Get("paginate")
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: "Get admin's customer dashboard data" })
-  @ApiResponse({ status: 200, description: "Admin dashboard data retrieved successfully" })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
-  async getAdminDashboard(
-    @Query('page', new ParseIntPipe({ optional: true })) page?: number,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit?: number
-  ) {
-    const currentPage = page ?? 1;
-    const currentLimit = limit ?? 10;
-    return this.customerService.getAdminDashboardData(currentPage, currentLimit);
-  }
-
-  @Get("profile")
+  @Get('profile')
   @Roles(UserRole.CUSTOMER)
   @ApiOperation({ summary: "Get current customer's profile" })
   @ApiResponse({ status: 200, description: "Profile retrieved successfully" })
-async getProfile(@Request() req) {
-  console.log('🛠️ Debug - req.user:', req.user); // Add this line
-  return this.customerService.findOne(req.user.id);
-}
-
-  @Patch("profile")
-  @Roles(UserRole.CUSTOMER)
-  @ApiOperation({ summary: "Update customer profile with photo" })
-  @ApiConsumes('multipart/form-data')
-  @ApiResponse({ status: 200, description: "Profile photo updated successfully" })
-  @ApiResponse({ status: 400, description: "Invalid file type or size" })
-  @ApiResponse({ status: 401, description: "Unauthorized" })
-  @UseInterceptors(FileInterceptor('profileImage', {
-    storage: diskStorage({
-      destination: './uploads/profiles',
-      filename: (req, file, cb) => {
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9)
-        cb(null, `${uniqueSuffix}${extname(file.originalname)}`)
-      }
-    }),
-    fileFilter: (req, file, cb) => {
-      if (!file.originalname.match(/\.(jpg|jpeg|png)$/)) {
-        return cb(new Error('Only image files are allowed!'), false)
-      }
-      cb(null, true)
-    },
-    limits: {
-      fileSize: 5 * 1024 * 1024 // 5MB limit
-    }
-  }))
-  async updateProfilePhoto(
-    @Request() req,
-    @UploadedFile() file: Express.Multer.File,
-    @Body() updateCustomerProfileDto: UpdateCustomerDto
-  ) {
-    const profileData = {
-      ...updateCustomerProfileDto,
-      profileImage: file ? `/uploads/profiles/${file.filename}` : undefined
-    }
-    return this.customerService.update(req.user.id, profileData)
+  async getProfile(@Request() req) {
+    console.log('🛠️ Debug - req.user:', req.user);
+    return this.customerService.findOne(req.user.id);
   }
-
+  
   @Get()
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: "Get all customers (Admin only)" })
@@ -102,8 +33,8 @@ async getProfile(@Request() req) {
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   findAll(
-    @Query('page', new ParseIntPipe({ optional: true })) page = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit = 10
+    @Query('page', ParseIntPipe) page = 1,
+    @Query('limit', ParseIntPipe) limit = 10
   ) {
     return this.customerService.findAll(page, limit);
   }
@@ -172,7 +103,6 @@ async getProfile(@Request() req) {
     @Body() updateCustomerDto: UpdateCustomerDto,
     @Request() req
   ) {
-    // Customers can only update their own profile
     if (req.user.role === UserRole.CUSTOMER && req.user.id !== id) {
       throw new ForbiddenException("You can only update your own profile")
     }

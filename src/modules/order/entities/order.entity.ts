@@ -18,6 +18,7 @@ import { TripType } from "../../../common/enums/trip-type.enum"
 import { PaymentType } from "../../../common/enums/payment-type.enum"
 import { WeightUnit, QuantityUnit } from "../../../common/enums/measurement-unit.enum"
 import { RecipientInfo, Destination } from "../../../common/interfaces/recipient.interface"
+import { ItemDto } from '../dto/item.dto'
 
 @Entity("orders")
 export class Order {
@@ -192,6 +193,9 @@ export class Order {
 
   @UpdateDateColumn()
   updatedAt: Date
+
+  @Column('jsonb', { nullable: true })
+  items: ItemDto[]
 
   // Relations
   @ManyToOne(

@@ -1,6 +1,7 @@
-import { IsString, IsNotEmpty, IsNumber, IsOptional, ValidateNested } from 'class-validator';
+import { IsString, IsNotEmpty, IsNumber, IsOptional, ValidateNested, IsArray } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ItemDto } from './item.dto';
 
 export class RecipientDto {
   @ApiProperty({ example: 'John Doe', description: 'Full name of the recipient' })
@@ -42,4 +43,10 @@ export class DestinationDto {
   @ValidateNested()
   @Type(() => RecipientDto)
   recipient: RecipientDto;
+
+  @ApiPropertyOptional({ type: [ItemDto], description: 'Items for this destination' })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ItemDto)
+  items?: ItemDto[];
 } 

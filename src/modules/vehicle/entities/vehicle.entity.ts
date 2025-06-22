@@ -59,12 +59,6 @@ export class Vehicle {
   })
   status: VehicleStatus
 
-  @Column({ nullable: true })
-  rejectionReason: string
-
-  @Column({ nullable: true })
-  suspensionReason: string
-
   @CreateDateColumn()
   createdAt: Date
 
