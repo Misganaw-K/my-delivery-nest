@@ -94,27 +94,28 @@ export class CustomerController {
     return this.customerService.getDashboardData(id)
   }
 
-  @Patch(":id")
+  @Patch(':id')
   @Roles(UserRole.ADMIN, UserRole.CUSTOMER)
-  @ApiOperation({ summary: "Update customer by ID (Admin and Customer)" })
-  @ApiResponse({ status: 200, description: "Customer updated successfully" })
+  @ApiOperation({ summary: 'Update customer by ID (Admin and Customer)' })
+  @ApiResponse({ status: 200, description: 'Customer updated successfully' })
   async update(
-    @Param("id") id: string, 
+    @Param('id') id: string,
     @Body() updateCustomerDto: UpdateCustomerDto,
-    @Request() req
+    @Request() req: any  // Ideally use an interface like `RequestWithUser`
   ) {
     if (req.user.role === UserRole.CUSTOMER && req.user.id !== id) {
-      throw new ForbiddenException("You can only update your own profile")
+      throw new ForbiddenException('You can only update your own profile');
     }
-    return this.customerService.update(id, updateCustomerDto)
+    return this.customerService.update(id, updateCustomerDto);
   }
 
-  @Delete(":id")
+  @Delete(':id')
   @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: "Delete customer by ID (Admin only)" })
-  @ApiResponse({ status: 200, description: "Customer deleted successfully" })
-  remove(@Param("id") id: string) {
-    return this.customerService.remove(id)
+  @ApiOperation({ summary: 'Delete customer by ID (Admin only)' })
+  @ApiResponse({ status: 200, description: 'Customer deleted successfully' })
+  async remove(@Param('id') id: string) {
+    return this.customerService.remove(id);
   }
+  
 
 } 

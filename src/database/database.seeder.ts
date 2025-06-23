@@ -46,12 +46,12 @@ export class DatabaseSeeder implements OnModuleInit {
 
       this.logger.log(`Checking for existing super admin with email: ${adminCredentials.email}`);
 
-      // Check if super admin already exists
+      // Check if super admin already exists by email or phoneNumber
       const existingAdmin = await this.userRepository.findOne({
-        where: { 
-          email: adminCredentials.email,
-          role: UserRole.ADMIN
-        }
+        where: [
+          { email: adminCredentials.email },
+          { phoneNumber: adminCredentials.phoneNumber }
+        ]
       });
 
       // Hash the password
