@@ -12,8 +12,7 @@ export class CreateSelfOrderDto {
   tripType: TripType;
 
   @IsEnum(PaymentType)
-  @IsOptional()
-  paymentType?: PaymentType = PaymentType.CASH_ON_DELIVERY;
+  paymentType: PaymentType;
 
   @IsString()
   @IsNotEmpty()
@@ -44,4 +43,19 @@ export class CreateSelfOrderDto {
   @IsString()
   @IsNotEmpty()
   packageDetails: string;
+
+  @IsOptional()
+  @IsString()
+  itemImage?: string;
+
+  @IsNumber()
+  itemSize: number;
+
+  @IsString()
+  @IsNotEmpty()
+  itemSizeUnit: string;
+
+  @IsOptional()
+  @IsNumber()
+  distance?: number;
 } 

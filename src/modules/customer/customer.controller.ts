@@ -15,8 +15,6 @@ import { UserRole } from "../../common/enums/user-role.enum"
 export class CustomerController {
   constructor(private readonly customerService: CustomerService) {}
 
-
-
   @Get('profile')
   @Roles(UserRole.CUSTOMER)
   @ApiOperation({ summary: "Get current customer's profile" })

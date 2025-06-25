@@ -15,6 +15,7 @@ import { TripType } from '../../common/enums/trip-type.enum';
 import { OrderFilterDto } from './dto/order-filter.dto';
 import { UpdatePaymentTypeDto } from './dto/update-payment-type.dto';
 import { DriverStatus } from '../../common/enums/driver-status.enum';
+import { CreateSelfOrderDto } from './dto/create-self-order.dto';
 
 @Injectable()
 export class OrderService {
@@ -954,5 +955,82 @@ export class OrderService {
       },
       message: 'Order created and assigned to selected driver'
     };
+  }
+
+  async createSelfOrder(customerId: string, dto: CreateSelfOrderDto) {
+    const customer = await this.customerService.findOne(customerId);
+    if (!customer) throw new NotFoundException('Customer not found');
+
+    // Calculate distance in kilometers
+    let totalDistance = 0;
+    if (dto.tripType === TripType.ONE_WAY) {
+      totalDistance = this.calculateDistance(
+        dto.pickupLatitude,
+        dto.pickupLongitude,
+        dto.deliveryLatitude,
+        dto.deliveryLongitude,
+      );
+    } else if (dto.tripType === TripType.ROUND_TRIP) {
+      totalDistance = this.calculateDistance(
+        dto.pickupLatitude,
+        dto.pickupLongitude,
+        dto.deliveryLatitude,
+        dto.deliveryLongitude,
+      ) * 2;
+    } else if (dto.tripType === TripType.MULTI_DESTINATION) {
+      totalDistance += this.calculateDistance(
+        dto.pickupLatitude,
+        dto.pickupLongitude,
+        dto.deliveryLatitude,
+        dto.deliveryLongitude,
+      );
+      // No destinations array in self order, so just use pickup and delivery
+    }
+
+    // Set distance in DTO (for response)
+    dto.distance = totalDistance;
+
+    // Price calculation settings (could be loaded from DB/config in future)
+    const BASE_RATE = 50; // base price in your currency
+    const PER_KM_RATE = 10; // price per kilometer
+    let amount = BASE_RATE + (totalDistance * PER_KM_RATE);
+
+    // Discount logic
+    let discount = 0;
+    // 10% off for distances over 20km
+    if (totalDistance > 20) {
+      discount += amount * 0.10;
+    }
+    // 5% off for ROUND_TRIP
+    if (dto.tripType === TripType.ROUND_TRIP) {
+      discount += amount * 0.05;
+    }
+    // Ensure discount does not exceed amount
+    if (discount > amount) discount = amount;
+    const finalAmount = amount - discount;
+
+    const order = this.orderRepository.create({
+      ...dto,
+      customerId,
+      amount,
+      finalAmount,
+      discount,
+      estimatedDistance: totalDistance,
+      estimatedDuration: Math.round(totalDistance * 3),
+      status: OrderStatus.PENDING,
+      isDriverInitiated: false,
+      isOrderForOthers: false,
+      senderName: customer.fullName,
+      senderPhone: customer.phoneNumber,
+      senderEmail: customer.email,
+      senderAddress: dto.pickupAddress,
+      receiverName: customer.fullName,
+      receiverPhone: customer.phoneNumber,
+      receiverEmail: customer.email,
+      receiverAddress: dto.deliveryAddress,
+    });
+
+    await this.orderRepository.save(order);
+    return order;
   }
 }

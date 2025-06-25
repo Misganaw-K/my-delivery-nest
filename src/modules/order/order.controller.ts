@@ -18,6 +18,7 @@ import { RateDeliveryDto } from './dto/rate-delivery.dto';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
+import { CreateSelfOrderDto } from './dto/create-self-order.dto';
 
 @ApiTags('Orders')
 @Controller('orders')
@@ -242,9 +243,14 @@ export class OrderController {
 
   @Post('driver-initiated/add')
   @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: 'Create a driver-initiated order' })
+  @ApiOperation({ summary: 'Create a driver-initiated order (all trip types, form-data supported)' })
   @ApiResponse({ status: 201, description: 'Driver-initiated order created successfully' })
-  async createDriverInitiatedOrder(@Request() req, @Body() createDriverInitiatedOrderDto: CreateDriverInitiatedOrderDto) {
+  @UseInterceptors(FileFieldsInterceptor([])) // Accept form-data, no files expected by default
+  async createDriverInitiatedOrder(
+    @Request() req,
+    @Body() createDriverInitiatedOrderDto: CreateDriverInitiatedOrderDto,
+    @UploadedFiles() files: Record<string, Express.Multer.File[]>
+  ) {
     return this.orderService.createDriverInitiatedOrder(req.user.id, createDriverInitiatedOrderDto);
   }
 
@@ -288,5 +294,40 @@ export class OrderController {
       createOrderDto,
       selectedDriverId
     );
+  }
+
+  @Post('self')
+  @Roles(UserRole.CUSTOMER)
+  @ApiOperation({ summary: 'Create a self order (sender and receiver are the logged-in user)' })
+  @ApiResponse({ status: 201, description: 'Self order created successfully' })
+  @UseInterceptors(FileFieldsInterceptor([
+    { name: 'itemImage', maxCount: 1 }
+  ], {
+    storage: diskStorage({
+      destination: './uploads/order-items',
+      filename: (req, file, cb) => {
+        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+        cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
+      }
+    }),
+    fileFilter: (req, file, cb) => {
+      if (!file.originalname.match(/\.(jpg|jpeg|png)$/)) {
+        return cb(new Error('Only image files are allowed!'), false);
+      }
+      cb(null, true);
+    },
+    limits: {
+      fileSize: 5 * 1024 * 1024 // 5MB limit
+    }
+  }))
+  async createSelfOrder(
+    @Request() req,
+    @Body() createSelfOrderDto: CreateSelfOrderDto,
+    @UploadedFiles() files: Record<string, Express.Multer.File[]>
+  ) {
+    if (files.itemImage && files.itemImage.length > 0) {
+      createSelfOrderDto.itemImage = `/uploads/order-items/${files.itemImage[0].filename}`;
+    }
+    return this.orderService.createSelfOrder(req.user.id, createSelfOrderDto);
   }
 }

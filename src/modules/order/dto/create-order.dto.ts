@@ -34,8 +34,7 @@ export class CreateOrderDto {
   tripType: TripType
 
   @IsEnum(PaymentType)
-  @IsOptional()
-  paymentType?: PaymentType = PaymentType.CASH_ON_DELIVERY
+  paymentType: PaymentType
 
   @IsBoolean()
   @IsOptional()
