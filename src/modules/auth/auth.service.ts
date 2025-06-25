@@ -260,7 +260,7 @@ async verifyCustomerOtp(verifyOtpDto: VerifyCustomerOtpDto) {
     }
   }
 
-  if (!user.isPhoneVerified) {
+  if (!user.isPhoneVerified || !user.isProfileComplete) {
     user = await this.customerService.update(user.id, { isPhoneVerified: true });
   }
 
