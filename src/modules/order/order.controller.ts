@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Put, Delete, Body, Param, Query, UseGuards, Request, UseInterceptors, UploadedFiles } from '@nestjs/common';
+import { Controller, Post, Get, Put, Delete, Body, Param, Query, UseGuards, Request, UseInterceptors, UploadedFiles, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { OrderService } from './order.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -93,6 +93,14 @@ export class OrderController {
     @Body() createOrderDto: CreateOrderDto,
     @UploadedFiles() files: Record<string, Express.Multer.File[]>
   ) {
+    // Parse destinations if sent as JSON string
+    if (typeof createOrderDto.destinations === 'string') {
+      try {
+        createOrderDto.destinations = JSON.parse(createOrderDto.destinations);
+      } catch (e) {
+        throw new BadRequestException('Invalid destinations JSON');
+      }
+    }
     // Map uploaded files to the correct DTO fields for single-destination items ONLY if isOrderForOthers is true
     if (createOrderDto.items) {
       if (createOrderDto.isOrderForOthers) {
@@ -307,6 +315,14 @@ export class OrderController {
     @Body() createOrderDto: CreateOrderDto,
     @UploadedFiles() files: Record<string, Express.Multer.File[]>
   ) {
+    // Parse destinations if sent as JSON string
+    if (typeof createOrderDto.destinations === 'string') {
+      try {
+        createOrderDto.destinations = JSON.parse(createOrderDto.destinations);
+      } catch (e) {
+        throw new BadRequestException('Invalid destinations JSON');
+      }
+    }
     // Map uploaded files to the correct DTO fields for single-destination items ONLY if isOrderForOthers is true
     if (createOrderDto.items) {
       if (createOrderDto.isOrderForOthers) {
