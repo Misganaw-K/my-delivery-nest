@@ -56,11 +56,11 @@ console.log("order data",createOrderDto)
       }
       createOrderDto.destinations.forEach(dest => {
         if (!dest.status) dest.status = 'PENDING';
-        dest.itemCode = (Math.floor(1000 + Math.random() * 9000)).toString();
+        if (!dest.itemCode) dest.itemCode = (Math.floor(1000 + Math.random() * 9000)).toString();
         // Generate itemCode for each item in this destination
         if (dest.items && Array.isArray(dest.items)) {
           dest.items.forEach(item => {
-            item.itemCode = (Math.floor(1000 + Math.random() * 9000)).toString();
+            if (!item.itemCode) item.itemCode = (Math.floor(1000 + Math.random() * 9000)).toString();
             // TODO: Send OTP to dest.recipientPhoneNumber with item.itemCode if needed
           });
         }

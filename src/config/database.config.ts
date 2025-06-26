@@ -8,6 +8,7 @@ import { Vehicle } from "../modules/vehicle/entities/vehicle.entity"
 import { VehicleDocument } from "../modules/vehicle/entities/vehicle-document.entity"
 import { Order } from "../modules/order/entities/order.entity"
 import { Delivery } from "../modules/delivery/entities/delivery.entity"
+import { SavedAddress } from "../modules/customer/entities/saved-address.entity"
 
 export const databaseConfig: TypeOrmModuleOptions = {
   type: "postgres",
@@ -25,7 +26,8 @@ export const databaseConfig: TypeOrmModuleOptions = {
     Vehicle,
     VehicleDocument,
     Order,
-    Delivery
+    Delivery,
+    SavedAddress
   ],
   synchronize: process.env.NODE_ENV !== 'production',
   logging: process.env.NODE_ENV !== 'production',

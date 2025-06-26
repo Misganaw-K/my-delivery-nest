@@ -136,15 +136,16 @@ export class Order {
 
   @Column("jsonb", { nullable: true })
   destinations: {
-    address: string
-    latitude?: number
-    longitude?: number
-    description?: string
-    recipient: {
-      fullName: string
-      phoneNumber: string
-      email?: string
-    }
+    address: string;
+    latitude?: number;
+    longitude?: number;
+    description?: string;
+    recipientFullName: string;
+    recipientPhoneNumber: string;
+    recipientEmail?: string;
+    status: string;
+    itemCode?: string;
+    items?: any[];
   }[]
 
   @Column({

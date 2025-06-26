@@ -1,6 +1,7 @@
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany } from "typeorm"
 import { Order } from "../../order/entities/order.entity"
 import { Gender } from "../../../common/enums/gender.enum"
+import { SavedAddress } from "./saved-address.entity"
 
 @Entity("customers")
 export class Customer {
@@ -49,4 +50,7 @@ export class Customer {
     (order) => order.customer,
   )
   orders: Order[]
+
+  @OneToMany(() => SavedAddress, address => address.customer)
+  savedAddresses: SavedAddress[]
 } 

@@ -57,7 +57,6 @@ export class OrderController {
     }
   })
   @UseInterceptors(FileFieldsInterceptor([
-    // Accept files for items[].photos and destinations[].items[].photos
     { name: 'itemPhotos[0]', maxCount: 10 },
     { name: 'itemPhotos[1]', maxCount: 10 },
     { name: 'itemPhotos[2]', maxCount: 10 },
@@ -69,7 +68,6 @@ export class OrderController {
     { name: 'destinationItemPhotos[1][1]', maxCount: 10 },
     { name: 'destinationItemPhotos[2][0]', maxCount: 10 },
     { name: 'destinationItemPhotos[2][1]', maxCount: 10 },
-    // Add more as needed for your expected max destinations/items
   ], {
     storage: diskStorage({
       destination: './uploads/order-items',
@@ -90,9 +88,35 @@ export class OrderController {
   }))
   async createOrder(
     @Request() req,
-    @Body() createOrderDto: CreateOrderDto,
+    @Body() createOrderDto: any,
     @UploadedFiles() files: Record<string, Express.Multer.File[]>
   ) {
+    // Coerce isOrderForOthers to boolean if sent as string
+    if (typeof createOrderDto.isOrderForOthers === 'string') {
+      createOrderDto.isOrderForOthers = createOrderDto.isOrderForOthers === 'true';
+    }
+    // Support bracketed form fields for items (items[0][name], etc.)
+    if (!createOrderDto.items && Object.keys(createOrderDto).some(key => key.startsWith('items['))) {
+      // Parse bracketed fields into items array
+      const items: any[] = [];
+      Object.keys(createOrderDto).forEach(key => {
+        const match = key.match(/^items\[(\d+)\]\[(\w+)\]$/);
+        if (match) {
+          const idx = parseInt(match[1], 10);
+          const field = match[2];
+          if (!items[idx]) items[idx] = {};
+          items[idx][field] = createOrderDto[key];
+          delete createOrderDto[key];
+        }
+      });
+      createOrderDto.items = items;
+    } else if (typeof createOrderDto.items === 'string') {
+      try {
+        createOrderDto.items = JSON.parse(createOrderDto.items);
+      } catch (e) {
+        // ignore, let validation fail
+      }
+    }
     // Parse destinations if sent as JSON string
     if (typeof createOrderDto.destinations === 'string') {
       try {
@@ -291,7 +315,7 @@ export class OrderController {
     { name: 'destinationItemPhotos[1][1]', maxCount: 10 },
     { name: 'destinationItemPhotos[2][0]', maxCount: 10 },
     { name: 'destinationItemPhotos[2][1]', maxCount: 10 },
-    // Add more as needed for your expected max destinations/items
+    
   ], {
     storage: diskStorage({
       destination: './uploads/order-items',
@@ -312,9 +336,15 @@ export class OrderController {
   }))
   async driverOrders(
     @Request() req,
-    @Body() createOrderDto: CreateOrderDto,
+    @Body() createOrderDto: any,
     @UploadedFiles() files: Record<string, Express.Multer.File[]>
   ) {
+    // Always set isOrderForOthers to true for driver-initiated orders
+    createOrderDto.isOrderForOthers = true;
+    // Coerce isOrderForOthers to boolean if sent as string (for robustness)
+    if (typeof createOrderDto.isOrderForOthers === 'string') {
+      createOrderDto.isOrderForOthers = createOrderDto.isOrderForOthers === 'true';
+    }
     // Parse destinations if sent as JSON string
     if (typeof createOrderDto.destinations === 'string') {
       try {

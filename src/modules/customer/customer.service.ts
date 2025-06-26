@@ -6,6 +6,9 @@ import { Order } from '../order/entities/order.entity';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { OrderStatus } from '../../common/enums/order-status.enum';
+import { SavedAddress } from './entities/saved-address.entity';
+import { CreateSavedAddressDto } from './dto/create-saved-address.dto';
+import { UpdateSavedAddressDto } from './dto/update-saved-address.dto';
 
 @Injectable()
 export class CustomerService {
@@ -114,8 +117,6 @@ export class CustomerService {
     };
   }
 
- 
-
   async getDashboardData(customerId: string) {
     const customer = await this.customerRepository.findOne({
       where: { id: customerId },
@@ -192,5 +193,37 @@ export class CustomerService {
       limit,
       totalPages: Math.ceil(total / limit),
     };
+  }
+
+  async createSavedAddress(customerId: string, dto: CreateSavedAddressDto) {
+    const address = this.customerRepository.manager.create(SavedAddress, {
+      ...dto,
+      customerId,
+    });
+    return this.customerRepository.manager.save(SavedAddress, address);
+  }
+
+  async getSavedAddresses(customerId: string) {
+    return this.customerRepository.manager.find(SavedAddress, {
+      where: { customerId },
+      order: { label: 'ASC' },
+    });
+  }
+
+  async updateSavedAddress(customerId: string, addressId: string, dto: UpdateSavedAddressDto) {
+    const address = await this.customerRepository.manager.findOne(SavedAddress, {
+      where: { id: addressId, customerId },
+    });
+    if (!address) throw new Error('Address not found');
+    Object.assign(address, dto);
+    return this.customerRepository.manager.save(SavedAddress, address);
+  }
+
+  async deleteSavedAddress(customerId: string, addressId: string) {
+    const address = await this.customerRepository.manager.findOne(SavedAddress, {
+      where: { id: addressId, customerId },
+    });
+    if (!address) throw new Error('Address not found');
+    return this.customerRepository.manager.remove(SavedAddress, address);
   }
 } 

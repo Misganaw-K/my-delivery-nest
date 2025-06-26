@@ -11,10 +11,11 @@ import { AuthModule } from '../auth/auth.module';
 import { SharedModule } from '../shared/shared.module';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
+import { SavedAddress } from './entities/saved-address.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Customer, Order]),
+    TypeOrmModule.forFeature([Customer, Order, SavedAddress]),
     MulterModule.register({
       storage: diskStorage({
         destination: './uploads/profiles',
