@@ -1,8 +1,10 @@
-import { IsString, IsNotEmpty, IsEnum, IsNumber, IsOptional } from 'class-validator';
+import { IsString, IsNotEmpty, IsEnum, IsNumber, IsOptional, IsArray, ValidateNested, ArrayMinSize, ArrayMaxSize, ValidateIf } from 'class-validator';
+import { Type } from 'class-transformer';
 import { ItemType } from '../../../common/enums/item-type.enum';
 import { TripType } from '../../../common/enums/trip-type.enum';
 import { DeliveryType } from '../../../common/enums/delivery-type.enum';
 import { PaymentType } from '../../../common/enums/payment-type.enum';
+import { DestinationDto } from './destination.dto';
 
 export class CreateSelfOrderDto {
   @IsEnum(ItemType)
@@ -58,4 +60,12 @@ export class CreateSelfOrderDto {
   @IsOptional()
   @IsNumber()
   distance?: number;
+
+  @ValidateIf(o => o.tripType === TripType.MULTI_DESTINATION)
+  @IsArray()
+  @ValidateNested({ each: true })
+  @ArrayMinSize(1)
+  @ArrayMaxSize(5)
+  @Type(() => DestinationDto)
+  destinations?: DestinationDto[];
 } 

@@ -112,6 +112,16 @@ export class CreateOrderDto {
   @ValidateNested({ each: true })
   @Type(() => ItemDto)
   items?: ItemDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => Object)
+  deliveryStatuses?: Array<{
+    destinationOrder: number;
+    status: string;
+    deliveredAt?: string;
+  }>;
 }
 
 export class CreateDriverInitiatedOrderDto extends CreateOrderDto {

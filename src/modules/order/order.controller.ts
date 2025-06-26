@@ -243,16 +243,102 @@ export class OrderController {
 
   @Post('driver-initiated/add')
   @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: 'Create a driver-initiated order (all trip types, form-data supported)' })
-  @ApiResponse({ status: 201, description: 'Driver-initiated order created successfully' })
-  @UseInterceptors(FileFieldsInterceptor([])) // Accept form-data, no files expected by default
-  async createDriverInitiatedOrder(
+  @ApiOperation({ summary: 'Create a new order' })
+  @ApiResponse({ 
+    status: 201, 
+    description: 'Order created successfully',
+    schema: {
+      example: {
+        id: '123e4567-e89b-12d3-a456-426614174000',
+        customerId: '123e4567-e89b-12d3-a456-426614174001',
+        pickupAddress: '123 Main St',
+        pickupLatitude: 40.7128,
+        pickupLongitude: -74.006,
+        deliveryAddress: '456 Park Ave',
+        deliveryLatitude: 40.7589,
+        deliveryLongitude: -73.9851,
+        deliveryType: 'STANDARD',
+        paymentType: 'CASH_ON_DELIVERY',
+        amount: 25.50,
+        discount: 0,
+        finalAmount: 25.50,
+        status: 'PENDING',
+        estimatedDistance: 5.2,
+        estimatedDuration: 15,
+        createdAt: '2024-03-20T15:00:00Z',
+        updatedAt: '2024-03-20T15:00:00Z'
+      }
+    }
+  })
+  @UseInterceptors(FileFieldsInterceptor([
+    // Accept files for items[].photos and destinations[].items[].photos
+    { name: 'itemPhotos[0]', maxCount: 10 },
+    { name: 'itemPhotos[1]', maxCount: 10 },
+    { name: 'itemPhotos[2]', maxCount: 10 },
+    { name: 'itemPhotos[3]', maxCount: 10 },
+    { name: 'itemPhotos[4]', maxCount: 10 },
+    { name: 'destinationItemPhotos[0][0]', maxCount: 10 },
+    { name: 'destinationItemPhotos[0][1]', maxCount: 10 },
+    { name: 'destinationItemPhotos[1][0]', maxCount: 10 },
+    { name: 'destinationItemPhotos[1][1]', maxCount: 10 },
+    { name: 'destinationItemPhotos[2][0]', maxCount: 10 },
+    { name: 'destinationItemPhotos[2][1]', maxCount: 10 },
+    // Add more as needed for your expected max destinations/items
+  ], {
+    storage: diskStorage({
+      destination: './uploads/order-items',
+      filename: (req, file, cb) => {
+        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+        cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
+      }
+    }),
+    fileFilter: (req, file, cb) => {
+      if (!file.originalname.match(/\.(jpg|jpeg|png)$/)) {
+        return cb(new Error('Only image files are allowed!'), false);
+      }
+      cb(null, true);
+    },
+    limits: {
+      fileSize: 5 * 1024 * 1024 // 5MB limit
+    }
+  }))
+  async driverOrders(
     @Request() req,
-    @Body() createDriverInitiatedOrderDto: CreateDriverInitiatedOrderDto,
+    @Body() createOrderDto: CreateOrderDto,
     @UploadedFiles() files: Record<string, Express.Multer.File[]>
   ) {
-    return this.orderService.createDriverInitiatedOrder(req.user.id, createDriverInitiatedOrderDto);
+    // Map uploaded files to the correct DTO fields for single-destination items ONLY if isOrderForOthers is true
+    if (createOrderDto.items) {
+      if (createOrderDto.isOrderForOthers) {
+        createOrderDto.items.forEach((item, idx) => {
+          const key = `itemPhotos[${idx}]`;
+          if (files[key]) {
+            item.photos = files[key].map(f => `/uploads/order-items/${f.filename}`);
+          }
+        });
+      } else {
+        // If not for others, ensure no photos are set
+        createOrderDto.items.forEach(item => {
+          item.photos = [];
+        });
+      }
+    }
+    // Map uploaded files to the correct DTO fields for multi-destination items
+    if (createOrderDto.destinations) {
+      createOrderDto.destinations.forEach((dest, destIdx) => {
+        if (dest.items) {
+          dest.items.forEach((item, itemIdx) => {
+            const key = `destinationItemPhotos[${destIdx}][${itemIdx}]`;
+            if (files[key]) {
+              item.photos = files[key].map(f => `/uploads/order-items/${f.filename}`);
+            }
+          });
+        }
+      });
+    }
+    return this.orderService.createOrder(req.user.id, createOrderDto);
   }
+ 
 
   @Post(':id/rate')
   @Roles(UserRole.CUSTOMER)

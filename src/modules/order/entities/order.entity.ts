@@ -16,8 +16,6 @@ import { DeliveryType } from "../../../common/enums/delivery-type.enum"
 import { ItemType } from "../../../common/enums/item-type.enum"
 import { TripType } from "../../../common/enums/trip-type.enum"
 import { PaymentType } from "../../../common/enums/payment-type.enum"
-import { WeightUnit, QuantityUnit } from "../../../common/enums/measurement-unit.enum"
-import { RecipientInfo, Destination } from "../../../common/interfaces/recipient.interface"
 import { ItemDto } from '../dto/item.dto'
 
 @Entity("orders")
@@ -82,17 +80,8 @@ export class Order {
   senderAddress: string
 
   // Receiver information
-  @Column()
-  receiverName: string
-
-  @Column()
-  receiverPhone: string
-
   @Column({ nullable: true })
   receiverEmail: string
-
-  @Column({ nullable: true })
-  receiverAddress: string
 
   @Column({ nullable: true })
   receiverNotes: string
@@ -148,8 +137,8 @@ export class Order {
   @Column("jsonb", { nullable: true })
   destinations: {
     address: string
-    latitude: number
-    longitude: number
+    latitude?: number
+    longitude?: number
     description?: string
     recipient: {
       fullName: string
@@ -196,6 +185,13 @@ export class Order {
 
   @Column('jsonb', { nullable: true })
   items: ItemDto[]
+
+  @Column('jsonb', { nullable: true })
+  deliveryStatuses?: Array<{
+    destinationOrder: number;
+    status: string; // e.g., 'PENDING', 'IN_TRANSIT', 'DELIVERED'
+    deliveredAt?: Date;
+  }>
 
   // Relations
   @ManyToOne(

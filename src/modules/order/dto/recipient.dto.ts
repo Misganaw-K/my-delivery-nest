@@ -1,4 +1,4 @@
-import { IsString, IsPhoneNumber, IsOptional, IsEmail } from 'class-validator';
+import { IsString, IsPhoneNumber, IsOptional } from 'class-validator';
 import { RecipientInfo } from '../../../common/interfaces/recipient.interface';
 
 export class RecipientDto implements RecipientInfo {
@@ -7,10 +7,6 @@ export class RecipientDto implements RecipientInfo {
 
     @IsPhoneNumber()
     phoneNumber: string;
-
-    @IsOptional()
-    @IsEmail()
-    email?: string;
 
     @IsOptional()
     @IsString()

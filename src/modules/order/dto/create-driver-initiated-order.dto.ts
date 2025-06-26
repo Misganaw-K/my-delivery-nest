@@ -96,11 +96,6 @@ export class CreateDriverInitiatedOrderDto {
   @IsNotEmpty()
   senderPhone: string;
 
-  @ApiPropertyOptional({ description: 'Sender email' })
-  @IsOptional()
-  @IsEmail()
-  senderEmail?: string;
-
   @ApiProperty({ description: 'Sender address' })
   @IsString()
   @IsNotEmpty()
@@ -116,11 +111,6 @@ export class CreateDriverInitiatedOrderDto {
   @IsOptional()
   @IsString()
   receiverPhone?: string;
-
-  @ApiPropertyOptional({ description: 'Receiver email (required when isOrderForOthers is true)' })
-  @IsOptional()
-  @IsEmail()
-  receiverEmail?: string;
 
   @ApiPropertyOptional({ description: 'Receiver address (required when isOrderForOthers is true)' })
   @IsOptional()

@@ -1,14 +1,20 @@
 export interface RecipientInfo {
   fullName: string;
   phoneNumber: string;
-  email?: string;
   notes?: string;
 }
 
 export interface Destination {
+  order: number;
   address: string;
   latitude: number;
   longitude: number;
-  order: number;
-  recipient?: RecipientInfo;
+  description: string;
+  recipient: RecipientInfo;
+  items?: string[];
+  instructions?: string;
+  deliveryStatus?: {
+    status: string; // e.g., 'PENDING', 'IN_TRANSIT', 'DELIVERED'
+    deliveredAt?: Date;
+  };
 } 

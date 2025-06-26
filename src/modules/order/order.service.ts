@@ -33,50 +33,47 @@ export class OrderService {
     if (!customer) {
       throw new NotFoundException('Customer not found');
     }
-
-    const order = this.orderRepository.create({
+console.log("order data",createOrderDto)
+    const orderBase: any = {
       ...createOrderDto,
-      customerId,
-      amount: 0, // Placeholder for amount calculation
+      amount: 0, 
       finalAmount: 0, // Placeholder for final amount calculation
-      estimatedDistance: 0, // Placeholder for estimated distance calculation
-      estimatedDuration: 0, // Placeholder for estimated duration calculation
+      estimatedDistance: 0, 
+      estimatedDuration: 0, 
       status: OrderStatus.PENDING,
-      isDriverInitiated: false, // Explicitly set for customer orders
-    });
+      isDriverInitiated: false, 
+    };
 
-    // Populate sender information (customer details from JWT token)
-    order.senderName = customer.fullName;
-    order.senderPhone = customer.phoneNumber;
-    order.senderEmail = customer.email;
-    order.senderAddress = createOrderDto.pickupAddress; // Sender address is the pickup address
+    // Sender info
+    orderBase.senderName = customer.fullName;
+    orderBase.senderPhone = customer.phoneNumber;
+    orderBase.senderAddress = createOrderDto.pickupAddress;
 
-    // Populate receiver information
+    // Receiver logic
     if (createOrderDto.tripType === TripType.MULTI_DESTINATION) {
-      // For multi-destination trips, receiver info comes from destinations array
-      // We'll use the first destination as the main delivery point
-      if (createOrderDto.destinations && createOrderDto.destinations.length > 0) {
-        const firstDestination = createOrderDto.destinations[0];
-        order.receiverName = firstDestination.recipient.fullName;
-        order.receiverPhone = firstDestination.recipient.phoneNumber;
-        order.receiverEmail = firstDestination.recipient.email;
-        order.receiverAddress = firstDestination.address;
+      if (!createOrderDto.destinations || createOrderDto.destinations.length === 0) {
+        throw new BadRequestException('At least one destination is required for multi-destination orders.');
       }
-    } else if (createOrderDto.isOrderForOthers || createOrderDto.tripType !== TripType.ONE_WAY) {
+      createOrderDto.destinations.forEach(dest => {
+        if (!dest.status) dest.status = 'PENDING';
+        dest.itemCode = (Math.floor(1000 + Math.random() * 9000)).toString();
+        // Generate itemCode for each item in this destination
+        if (dest.items && Array.isArray(dest.items)) {
+          dest.items.forEach(item => {
+            item.itemCode = (Math.floor(1000 + Math.random() * 9000)).toString();
+            // TODO: Send OTP to dest.recipientPhoneNumber with item.itemCode if needed
+          });
+        }
+        // TODO: Send OTP to dest.recipientPhoneNumber with dest.itemCode
+      });
+      // Do not set or include receiverName, receiverPhone, or receiverAddress for multi-destination
+    } else if (createOrderDto.isOrderForOthers) {
       if (!createOrderDto.deliveryRecipient) {
-        // This should be caught by DTO validation, but as a fallback
-        throw new BadRequestException('Delivery recipient details are required for this order type.');
+        throw new BadRequestException('deliveryRecipient is required when isOrderForOthers is true.');
       }
-      order.receiverName = createOrderDto.deliveryRecipient.fullName;
-      order.receiverPhone = createOrderDto.deliveryRecipient.phoneNumber;
-      order.receiverEmail = createOrderDto.deliveryRecipient.email;
-      order.receiverAddress = createOrderDto.deliveryAddress;
+      // No receiverName, receiverPhone, receiverAddress
     } else {
-      // For ONE_WAY trip for self, receiver is the customer themselves
-      order.receiverName = customer.fullName;
-      order.receiverPhone = customer.phoneNumber;
-      order.receiverEmail = customer.email;
-      order.receiverAddress = createOrderDto.deliveryAddress;
+      // No receiverName, receiverPhone, receiverAddress
     }
 
     // Calculate estimated distance and duration based on trip type
@@ -94,25 +91,17 @@ export class OrderService {
         createOrderDto.pickupLongitude,
         createOrderDto.deliveryLatitude,
         createOrderDto.deliveryLongitude,
-      ) * 2; // For a simple round trip, double the one-way distance
+      ) * 2;
     } else if (createOrderDto.tripType === TripType.MULTI_DESTINATION) {
-      // Start with distance from pickup to first delivery address
       totalDistance += this.calculateDistance(
         createOrderDto.pickupLatitude,
         createOrderDto.pickupLongitude,
         createOrderDto.deliveryLatitude,
         createOrderDto.deliveryLongitude,
       );
-
       let lastLat = createOrderDto.deliveryLatitude;
       let lastLng = createOrderDto.deliveryLongitude;
-
-      // Sort destinations by order to ensure correct path calculation
-      const sortedDestinations = [...(createOrderDto.destinations || [])].sort((a, b) => {
-        // Since we removed order field, we'll use array index
-        return 0; // Keep original order
-      });
-
+      const sortedDestinations = [...(createOrderDto.destinations || [])];
       for (const dest of sortedDestinations) {
         totalDistance += this.calculateDistance(
           lastLat,
@@ -125,24 +114,23 @@ export class OrderService {
       }
     }
 
-    // Calculate amount based on total distance and delivery type
     const amount = this.calculateOrderAmount(totalDistance, createOrderDto.deliveryType);
+    orderBase.amount = amount;
+    orderBase.finalAmount = amount;
+    orderBase.estimatedDistance = totalDistance;
+    orderBase.estimatedDuration = Math.round(totalDistance * 3);
 
-    order.amount = amount;
-    order.finalAmount = amount; // Will be updated if promo code is applied
-    order.estimatedDistance = totalDistance;
-    order.estimatedDuration = Math.round(totalDistance * 3); // Rough estimate: 3 minutes per km
-
-    // Apply promo code if provided
     if (createOrderDto.promoCode) {
       // TODO: Implement promo code logic
-      // const discount = await this.promoCodeService.applyPromoCode(createOrderDto.promoCode, amount);
-      // order.discount = discount;
-      // order.finalAmount = amount - discount;
     }
 
-    await this.orderRepository.save(order);
-    return order;
+    // For createOrder (customer-initiated)
+    const { customerId: orderCustomerId, receiverName, receiverPhone, receiverAddress, ...orderBaseClean } = orderBase;
+    const order = this.orderRepository.create(orderBaseClean);
+    const orderObj = Array.isArray(order) ? order[0] : order;
+    orderObj.customerId = customer.id;
+    await this.orderRepository.save(orderObj);
+    return orderObj;
   }
 
   async createDriverInitiatedOrder(driverId: string, createDriverInitiatedOrderDto: CreateDriverInitiatedOrderDto) {
@@ -159,7 +147,6 @@ export class OrderService {
       customer = await this.customerService.create({
         phoneNumber: createDriverInitiatedOrderDto.senderPhone,
         fullName: createDriverInitiatedOrderDto.senderName,
-        email: createDriverInitiatedOrderDto.senderEmail,
         address: createDriverInitiatedOrderDto.senderAddress,
         isPhoneVerified: true,
         isProfileComplete: true,
@@ -229,9 +216,9 @@ export class OrderService {
 
     const amount = this.calculateOrderAmount(totalDistance, createDriverInitiatedOrderDto.deliveryType);
 
-    const order = this.orderRepository.create({
+    // For createDriverInitiatedOrder
+    const { customerId: driverCustomerId, receiverName: driverReceiverName, receiverPhone: driverReceiverPhone, receiverAddress: driverReceiverAddress, ...driverOrderBaseClean } = {
       ...createDriverInitiatedOrderDto,
-      customerId: customer.id,
       driverId,
       amount,
       finalAmount: amount,
@@ -240,46 +227,16 @@ export class OrderService {
       status: OrderStatus.PENDING,
       isDriverInitiated: true,
       isOrderForOthers: createDriverInitiatedOrderDto.isOrderForOthers,
-      // Manually provided sender and receiver info for driver-initiated orders
       senderName: createDriverInitiatedOrderDto.senderName,
       senderPhone: createDriverInitiatedOrderDto.senderPhone,
-      senderEmail: createDriverInitiatedOrderDto.senderEmail,
       senderAddress: createDriverInitiatedOrderDto.senderAddress,
-      // For multi-destination trips, receiver info comes from destinations array
-      // For isOrderForOthers=false, receiver is the same as sender
-      // For isOrderForOthers=true, use provided receiver info
-      receiverName: createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION 
-        ? (createDriverInitiatedOrderDto.destinations && createDriverInitiatedOrderDto.destinations.length > 0 
-            ? createDriverInitiatedOrderDto.destinations[0].recipient.fullName 
-            : undefined)
-        : createDriverInitiatedOrderDto.isOrderForOthers 
-          ? createDriverInitiatedOrderDto.receiverName 
-          : createDriverInitiatedOrderDto.senderName,
-      receiverPhone: createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION 
-        ? (createDriverInitiatedOrderDto.destinations && createDriverInitiatedOrderDto.destinations.length > 0 
-            ? createDriverInitiatedOrderDto.destinations[0].recipient.phoneNumber 
-            : undefined)
-        : createDriverInitiatedOrderDto.isOrderForOthers 
-          ? createDriverInitiatedOrderDto.receiverPhone 
-          : createDriverInitiatedOrderDto.senderPhone,
-      receiverEmail: createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION 
-        ? (createDriverInitiatedOrderDto.destinations && createDriverInitiatedOrderDto.destinations.length > 0 
-            ? createDriverInitiatedOrderDto.destinations[0].recipient.email 
-            : undefined)
-        : createDriverInitiatedOrderDto.isOrderForOthers 
-          ? createDriverInitiatedOrderDto.receiverEmail 
-          : createDriverInitiatedOrderDto.senderEmail,
-      receiverAddress: createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION 
-        ? (createDriverInitiatedOrderDto.destinations && createDriverInitiatedOrderDto.destinations.length > 0 
-            ? createDriverInitiatedOrderDto.destinations[0].address 
-            : undefined)
-        : createDriverInitiatedOrderDto.isOrderForOthers 
-          ? createDriverInitiatedOrderDto.receiverAddress 
-          : createDriverInitiatedOrderDto.senderAddress,
-    });
-
-    await this.orderRepository.save(order);
-    return order;
+      // Do not include receiverName, receiverPhone, receiverAddress for multi-destination
+    };
+    const driverOrder = this.orderRepository.create(driverOrderBaseClean);
+    const driverOrderObj = Array.isArray(driverOrder) ? driverOrder[0] : driverOrder;
+    driverOrderObj.customerId = customer.id;
+    await this.orderRepository.save(driverOrderObj);
+    return driverOrderObj;
   }
 
   async getCustomerOrders(customerId: string, filterDto: OrderFilterDto) {
@@ -939,7 +896,8 @@ export class OrderService {
     }
 
     // Create the order
-    const order = await this.createOrder(customerId, createOrderDto);
+    const orderResult = await this.createOrder(customerId, createOrderDto);
+    const order = Array.isArray(orderResult) ? orderResult[0] : orderResult;
 
     // Automatically assign the selected driver
     const assignedOrder = await this.assignDriver(order.id, selectedDriverId);
@@ -978,13 +936,27 @@ export class OrderService {
         dto.deliveryLongitude,
       ) * 2;
     } else if (dto.tripType === TripType.MULTI_DESTINATION) {
+      if (!dto.destinations || dto.destinations.length === 0) {
+        throw new BadRequestException('At least one destination is required for multi-destination self orders.');
+      }
+      dto.destinations.forEach(dest => {
+        if (!dest.status) dest.status = 'PENDING';
+        dest.itemCode = (Math.floor(1000 + Math.random() * 9000)).toString();
+        // Generate itemCode for each item in this destination
+        if (dest.items && Array.isArray(dest.items)) {
+          dest.items.forEach(item => {
+            item.itemCode = (Math.floor(1000 + Math.random() * 9000)).toString();
+            // TODO: Send OTP to dest.recipientPhoneNumber with item.itemCode if needed
+          });
+        }
+        // TODO: Send OTP to dest.recipientPhoneNumber with dest.itemCode
+      });
       totalDistance += this.calculateDistance(
         dto.pickupLatitude,
         dto.pickupLongitude,
         dto.deliveryLatitude,
         dto.deliveryLongitude,
       );
-      // No destinations array in self order, so just use pickup and delivery
     }
 
     // Set distance in DTO (for response)
@@ -1009,9 +981,9 @@ export class OrderService {
     if (discount > amount) discount = amount;
     const finalAmount = amount - discount;
 
-    const order = this.orderRepository.create({
+    // For createSelfOrder
+    const selfOrderBaseClean = {
       ...dto,
-      customerId,
       amount,
       finalAmount,
       discount,
@@ -1022,15 +994,13 @@ export class OrderService {
       isOrderForOthers: false,
       senderName: customer.fullName,
       senderPhone: customer.phoneNumber,
-      senderEmail: customer.email,
       senderAddress: dto.pickupAddress,
-      receiverName: customer.fullName,
-      receiverPhone: customer.phoneNumber,
-      receiverEmail: customer.email,
-      receiverAddress: dto.deliveryAddress,
-    });
-
-    await this.orderRepository.save(order);
-    return order;
+      // Do not include receiverName, receiverPhone, receiverAddress for multi-destination
+    };
+    const selfOrder = this.orderRepository.create(selfOrderBaseClean);
+    const selfOrderObj = Array.isArray(selfOrder) ? selfOrder[0] : selfOrder;
+    selfOrderObj.customerId = customer.id;
+    await this.orderRepository.save(selfOrderObj);
+    return selfOrderObj;
   }
 }

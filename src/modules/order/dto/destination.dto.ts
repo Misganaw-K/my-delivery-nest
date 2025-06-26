@@ -20,6 +20,29 @@ export class RecipientDto {
   email?: string;
 }
 
+export class DestinationItemDto {
+  @ApiProperty({ example: 'Passport', description: 'Name of the item' })
+  @IsString()
+  @IsNotEmpty()
+  name: string;
+
+  @ApiPropertyOptional({ example: 'Original passport', description: 'Description of the item' })
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @ApiProperty({ example: '1234', description: '4-digit code for item delivery confirmation' })
+  @IsString()
+  @IsNotEmpty()
+  itemCode: string;
+
+  @ApiPropertyOptional({ type: [String], format: 'binary', description: 'Photos of the item' })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  photos?: string[];
+}
+
 export class DestinationDto {
   @ApiProperty({ example: '123 Main St, City A', description: 'Address of the destination' })
   @IsString()
@@ -39,14 +62,29 @@ export class DestinationDto {
   @IsString()
   description?: string;
 
-  @ApiProperty({ type: RecipientDto, description: 'Recipient information' })
-  @ValidateNested()
-  @Type(() => RecipientDto)
-  recipient: RecipientDto;
+  @ApiProperty({ example: 'Recipient full name', description: 'Full name of the recipient' })
+  @IsString()
+  @IsNotEmpty()
+  recipientFullName: string;
 
-  @ApiPropertyOptional({ type: [ItemDto], description: 'Items for this destination' })
+  @ApiProperty({ example: '+1234567890', description: 'Phone number of the recipient' })
+  @IsString()
+  @IsNotEmpty()
+  recipientPhoneNumber: string;
+
+  @ApiProperty({ example: 'PENDING', description: 'Delivery status for this destination' })
+  @IsString()
+  @IsNotEmpty()
+  status: string;
+
+  @ApiProperty({ example: '1234', description: '4-digit code for item delivery confirmation' })
+  @IsString()
+  @IsNotEmpty()
+  itemCode: string;
+
+  @ApiPropertyOptional({ type: [DestinationItemDto], description: 'Items for this destination' })
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => ItemDto)
-  items?: ItemDto[];
+  @Type(() => DestinationItemDto)
+  items?: DestinationItemDto[];
 } 
