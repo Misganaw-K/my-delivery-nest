@@ -174,6 +174,127 @@ export class OrderController {
     return this.orderService.getCustomerOrders(req.user.id, filterDto);
   }
 
+  @Get('payment-type/:paymentType')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get orders by payment type' })
+  @ApiResponse({ status: 200, description: 'Orders retrieved successfully' })
+  @ApiQuery({ name: 'status', enum: OrderStatus, required: false })
+  @ApiQuery({ name: 'deliveryType', enum: DeliveryType, required: false })
+  @ApiQuery({ name: 'tripType', enum: TripType, required: false })
+  @ApiQuery({ name: 'search', type: String, required: false, description: 'Search by address or receiver name' })
+  @ApiQuery({ name: 'page', type: Number, required: false, example: 1 })
+  @ApiQuery({ name: 'limit', type: Number, required: false, example: 10 })
+  async getOrdersByPaymentType(
+    @Param('paymentType') paymentType: PaymentType,
+    @Query() filterDto: OrderFilterDto,
+  ) {
+    return this.orderService.getOrdersByPaymentType(paymentType, filterDto);
+  }
+
+  @Get('statistics/payment')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get payment statistics' })
+  @ApiResponse({ status: 200, description: 'Payment statistics retrieved successfully' })
+  async getPaymentStatistics() {
+    return this.orderService.getPaymentStatistics();
+  }
+
+  @Get('available/nearby')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: 'Get nearby available orders (Driver)' })
+  @ApiResponse({ status: 200, description: 'Available orders retrieved successfully' })
+  async getNearbyOrders(
+    @Request() req,
+    @Query('latitude') latitude: number,
+    @Query('longitude') longitude: number,
+    @Query('radius') radius = 10,
+  ) {
+    return this.orderService.getNearbyOrders(req.user.id, latitude, longitude, radius);
+  }
+
+  @Get('driver')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: 'Get driver orders with filters' })
+  @ApiResponse({ status: 200, description: 'Orders retrieved successfully' })
+  @ApiQuery({ name: 'status', enum: OrderStatus, required: false })
+  @ApiQuery({ name: 'deliveryType', enum: DeliveryType, required: false })
+  @ApiQuery({ name: 'tripType', enum: TripType, required: false })
+  @ApiQuery({ name: 'search', type: String, required: false, description: 'Search by address or receiver name' })
+  @ApiQuery({ name: 'page', type: Number, required: false, example: 1 })
+  @ApiQuery({ name: 'limit', type: Number, required: false, example: 10 })
+  async getDriverOrders(
+    @Request() req,
+    @Query() filterDto: OrderFilterDto,
+  ) {
+    return this.orderService.getDriverOrders(req.user.id, filterDto);
+  }
+
+  @Get('driver/accepted')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: 'Get orders accepted by driver (both driver-initiated and customer-initiated)' })
+  @ApiResponse({ status: 200, description: 'Orders retrieved successfully' })
+  @ApiQuery({ name: 'status', enum: OrderStatus, required: false })
+  @ApiQuery({ name: 'deliveryType', enum: DeliveryType, required: false })
+  @ApiQuery({ name: 'tripType', enum: TripType, required: false })
+  @ApiQuery({ name: 'orderType', enum: ['driver-initiated', 'customer-initiated'], required: false })
+  @ApiQuery({ name: 'search', type: String, required: false, description: 'Search by address, sender, or receiver name' })
+  @ApiQuery({ name: 'page', type: Number, required: false, example: 1 })
+  @ApiQuery({ name: 'limit', type: Number, required: false, example: 10 })
+  async getOrdersByDriverId(
+    @Request() req,
+    @Query() filterDto: OrderFilterDto,
+  ) {
+    return this.orderService.getOrdersByDriverId(req.user.id, filterDto);
+  }
+
+  @Get('admin/all')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get all orders with advanced filtering and pagination (Admin)' })
+  @ApiResponse({ status: 200, description: 'Orders retrieved successfully' })
+  @ApiQuery({ name: 'status', enum: OrderStatus, required: false })
+  @ApiQuery({ name: 'deliveryType', enum: DeliveryType, required: false })
+  @ApiQuery({ name: 'tripType', enum: TripType, required: false })
+  @ApiQuery({ name: 'paymentType', enum: PaymentType, required: false })
+  @ApiQuery({ name: 'orderType', enum: ['driver-initiated', 'customer-initiated'], required: false })
+  @ApiQuery({ name: 'driverId', type: String, required: false })
+  @ApiQuery({ name: 'customerId', type: String, required: false })
+  @ApiQuery({ name: 'startDate', type: String, required: false, example: '2024-01-01' })
+  @ApiQuery({ name: 'endDate', type: String, required: false, example: '2024-01-31' })
+  @ApiQuery({ name: 'search', type: String, required: false, description: 'Search by address, names, etc.' })
+  @ApiQuery({ name: 'page', type: Number, required: false, example: 1 })
+  @ApiQuery({ name: 'limit', type: Number, required: false, example: 10 })
+  async getAllOrdersWithFilters(
+    @Query() filterDto: OrderFilterDto,
+  ) {
+    return this.orderService.getAllOrdersWithFilters(filterDto);
+  }
+
+  @Get('admin/driver/:driverId')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get orders by specific driver ID (Admin)' })
+  @ApiResponse({ status: 200, description: 'Orders retrieved successfully' })
+  @ApiQuery({ name: 'status', enum: OrderStatus, required: false })
+  @ApiQuery({ name: 'deliveryType', enum: DeliveryType, required: false })
+  @ApiQuery({ name: 'tripType', enum: TripType, required: false })
+  @ApiQuery({ name: 'orderType', enum: ['driver-initiated', 'customer-initiated'], required: false })
+  @ApiQuery({ name: 'search', type: String, required: false, description: 'Search by address, sender, or receiver name' })
+  @ApiQuery({ name: 'page', type: Number, required: false, example: 1 })
+  @ApiQuery({ name: 'limit', type: Number, required: false, example: 10 })
+  async getOrdersByDriverIdAdmin(
+    @Param('driverId') driverId: string,
+    @Query() filterDto: OrderFilterDto,
+  ) {
+    return this.orderService.getOrdersByDriverId(driverId, filterDto);
+  }
+
+  @Get('statistics/completion')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get order completion statistics' })
+  @ApiResponse({ status: 200, description: 'Order completion statistics retrieved successfully' })
+  async getOrderCompletionStats() {
+    return this.orderService.getOrderCompletionStats();
+  }
+
   @Get(':id')
   @Roles(UserRole.CUSTOMER, UserRole.DRIVER)
   @ApiOperation({ summary: 'Get order by ID' })
@@ -202,31 +323,6 @@ export class OrderController {
     return this.orderService.updatePaymentType(orderId, req.user.id, updatePaymentTypeDto);
   }
 
-  @Get('payment-type/:paymentType')
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Get orders by payment type' })
-  @ApiResponse({ status: 200, description: 'Orders retrieved successfully' })
-  @ApiQuery({ name: 'status', enum: OrderStatus, required: false })
-  @ApiQuery({ name: 'deliveryType', enum: DeliveryType, required: false })
-  @ApiQuery({ name: 'tripType', enum: TripType, required: false })
-  @ApiQuery({ name: 'search', type: String, required: false, description: 'Search by address or receiver name' })
-  @ApiQuery({ name: 'page', type: Number, required: false, example: 1 })
-  @ApiQuery({ name: 'limit', type: Number, required: false, example: 10 })
-  async getOrdersByPaymentType(
-    @Param('paymentType') paymentType: PaymentType,
-    @Query() filterDto: OrderFilterDto,
-  ) {
-    return this.orderService.getOrdersByPaymentType(paymentType, filterDto);
-  }
-
-  @Get('statistics/payment')
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Get payment statistics' })
-  @ApiResponse({ status: 200, description: 'Payment statistics retrieved successfully' })
-  async getPaymentStatistics() {
-    return this.orderService.getPaymentStatistics();
-  }
-
   @Put(':id/accept')
   @Roles(UserRole.DRIVER)
   @ApiOperation({ summary: 'Accept an order (Driver)' })
@@ -235,42 +331,12 @@ export class OrderController {
     return this.orderService.acceptOrder(orderId, req.user.id);
   }
 
-  @Get('available/nearby')
-  @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: 'Get nearby available orders (Driver)' })
-  @ApiResponse({ status: 200, description: 'Available orders retrieved successfully' })
-  async getNearbyOrders(
-    @Request() req,
-    @Query('latitude') latitude: number,
-    @Query('longitude') longitude: number,
-    @Query('radius') radius = 10,
-  ) {
-    return this.orderService.getNearbyOrders(req.user.id, latitude, longitude, radius);
-  }
-
   @Put(':id/confirm')
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Confirm an order (Admin)' })
   @ApiResponse({ status: 200, description: 'Order confirmed successfully' })
   async confirmOrder(@Param('id') orderId: string) {
     return this.orderService.confirmOrder(orderId);
-  }
-
-  @Get('driver')
-  @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: 'Get driver orders with filters' })
-  @ApiResponse({ status: 200, description: 'Orders retrieved successfully' })
-  @ApiQuery({ name: 'status', enum: OrderStatus, required: false })
-  @ApiQuery({ name: 'deliveryType', enum: DeliveryType, required: false })
-  @ApiQuery({ name: 'tripType', enum: TripType, required: false })
-  @ApiQuery({ name: 'search', type: String, required: false, description: 'Search by address or receiver name' })
-  @ApiQuery({ name: 'page', type: Number, required: false, example: 1 })
-  @ApiQuery({ name: 'limit', type: Number, required: false, example: 10 })
-  async getDriverOrders(
-    @Request() req,
-    @Query() filterDto: OrderFilterDto,
-  ) {
-    return this.orderService.getDriverOrders(req.user.id, filterDto);
   }
 
   @Post('driver-initiated/add')
@@ -382,7 +448,7 @@ export class OrderController {
         }
       });
     }
-    return this.orderService.createOrder(req.user.id, createOrderDto);
+    return this.orderService.createDriverInitiatedOrder(req.user.id, createOrderDto);
   }
  
 
@@ -403,63 +469,16 @@ export class OrderController {
     );
   }
 
-  @Get('statistics/completion')
+  @Post('call-center/add')
   @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Get order completion statistics' })
-  @ApiResponse({ status: 200, description: 'Statistics retrieved successfully' })
-  async getOrderCompletionStats() {
-    return this.orderService.getOrderCompletionStats();
-  }
-
-
-  @Post('with-driver-selection')
-  @Roles(UserRole.CUSTOMER)
-  @ApiOperation({ summary: 'Create order with specific driver selection (Customer)' })
-  @ApiResponse({ status: 201, description: 'Order created and assigned to selected driver' })
-  async createOrderWithDriverSelection(
+  @ApiOperation({ summary: 'Create a call center order (admin-initiated, all trip types, form-data supported)' })
+  @ApiResponse({ status: 201, description: 'Call center order created successfully' })
+  @UseInterceptors(FileFieldsInterceptor([])) // Accept form-data, no files expected by default
+  async createCallCenterOrder(
     @Request() req,
-    @Body() createOrderDto: CreateOrderDto,
-    @Query('selectedDriverId') selectedDriverId: string,
-  ) {
-    return this.orderService.createOrderWithDriverSelection(
-      req.user.id,
-      createOrderDto,
-      selectedDriverId
-    );
-  }
-
-  @Post('self')
-  @Roles(UserRole.CUSTOMER)
-  @ApiOperation({ summary: 'Create a self order (sender and receiver are the logged-in user)' })
-  @ApiResponse({ status: 201, description: 'Self order created successfully' })
-  @UseInterceptors(FileFieldsInterceptor([
-    { name: 'itemImage', maxCount: 1 }
-  ], {
-    storage: diskStorage({
-      destination: './uploads/order-items',
-      filename: (req, file, cb) => {
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
-      }
-    }),
-    fileFilter: (req, file, cb) => {
-      if (!file.originalname.match(/\.(jpg|jpeg|png)$/)) {
-        return cb(new Error('Only image files are allowed!'), false);
-      }
-      cb(null, true);
-    },
-    limits: {
-      fileSize: 5 * 1024 * 1024 // 5MB limit
-    }
-  }))
-  async createSelfOrder(
-    @Request() req,
-    @Body() createSelfOrderDto: CreateSelfOrderDto,
+    @Body() createDriverInitiatedOrderDto: CreateDriverInitiatedOrderDto,
     @UploadedFiles() files: Record<string, Express.Multer.File[]>
   ) {
-    if (files.itemImage && files.itemImage.length > 0) {
-      createSelfOrderDto.itemImage = `/uploads/order-items/${files.itemImage[0].filename}`;
-    }
-    return this.orderService.createSelfOrder(req.user.id, createSelfOrderDto);
+    return this.orderService.createCallCenterOrder(req.user.id, createDriverInitiatedOrderDto);
   }
 }

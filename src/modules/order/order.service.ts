@@ -135,7 +135,28 @@ console.log("order data",createOrderDto)
 
   async createDriverInitiatedOrder(driverId: string, createDriverInitiatedOrderDto: CreateDriverInitiatedOrderDto) {
     let customer;
-    
+    // Always treat as order for others
+    createDriverInitiatedOrderDto.isOrderForOthers = true;
+
+    // Require sender and receiver info
+    if (!createDriverInitiatedOrderDto.senderName || !createDriverInitiatedOrderDto.senderPhone || !createDriverInitiatedOrderDto.senderAddress) {
+      throw new BadRequestException('Sender info is required');
+    }
+    if (createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION) {
+      if (!createDriverInitiatedOrderDto.destinations || createDriverInitiatedOrderDto.destinations.length === 0) {
+        throw new BadRequestException('At least one destination is required for multi-destination orders.');
+      }
+      // Set deliveryStatus to PENDING for each destination
+      createDriverInitiatedOrderDto.destinations = createDriverInitiatedOrderDto.destinations.map(dest => ({
+        ...dest,
+        deliveryStatus: dest.deliveryStatus || 'PENDING'
+      }));
+    } else {
+      if (!createDriverInitiatedOrderDto.receiverName || !createDriverInitiatedOrderDto.receiverPhone || !createDriverInitiatedOrderDto.receiverAddress) {
+        throw new BadRequestException('Receiver info is required');
+      }
+    }
+
     // If customerId is provided, find the customer
     if (createDriverInitiatedOrderDto.customerId) {
       customer = await this.customerService.findOne(createDriverInitiatedOrderDto.customerId);
@@ -143,32 +164,34 @@ console.log("order data",createOrderDto)
         throw new NotFoundException('Customer not found');
       }
     } else {
-      // Create a new customer based on sender information
-      customer = await this.customerService.create({
-        phoneNumber: createDriverInitiatedOrderDto.senderPhone,
-        fullName: createDriverInitiatedOrderDto.senderName,
-        address: createDriverInitiatedOrderDto.senderAddress,
-        isPhoneVerified: true,
-        isProfileComplete: true,
-      });
+      // First check if a customer already exists with this phone number
+      const existingCustomer = await this.customerService.findByPhone(createDriverInitiatedOrderDto.senderPhone);
+      if (existingCustomer) {
+        customer = existingCustomer;
+      } else {
+        // Create a new customer based on sender information
+        customer = await this.customerService.create({
+          phoneNumber: createDriverInitiatedOrderDto.senderPhone,
+          fullName: createDriverInitiatedOrderDto.senderName,
+          address: createDriverInitiatedOrderDto.senderAddress,
+          isPhoneVerified: true,
+          isProfileComplete: true,
+        });
+      }
     }
 
     const driver = await this.driverService.findById(driverId);
     if (!driver) {
       throw new NotFoundException('Driver not found');
     }
-
-    // Check if driver is approved
     if (driver.approvalStatus !== DriverStatus.APPROVED) {
       throw new BadRequestException('Driver must be approved before creating orders');
     }
-
-    // Check if driver is active
     if (!driver.isActive) {
       throw new BadRequestException('Driver account is not active');
     }
 
-    // Calculate distance and amount based on provided data
+    // Calculate distance
     let totalDistance = 0;
     if (createDriverInitiatedOrderDto.tripType === TripType.ONE_WAY) {
       totalDistance = this.calculateDistance(
@@ -183,25 +206,17 @@ console.log("order data",createOrderDto)
         createDriverInitiatedOrderDto.pickupLongitude,
         createDriverInitiatedOrderDto.deliveryLatitude,
         createDriverInitiatedOrderDto.deliveryLongitude
-      ) * 2; // For a simple round trip, double the one-way distance
+      ) * 2;
     } else if (createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION) {
-      // Start with distance from pickup to first delivery address
       totalDistance += this.calculateDistance(
         createDriverInitiatedOrderDto.pickupLatitude,
         createDriverInitiatedOrderDto.pickupLongitude,
         createDriverInitiatedOrderDto.deliveryLatitude,
         createDriverInitiatedOrderDto.deliveryLongitude,
       );
-
       let lastLat = createDriverInitiatedOrderDto.deliveryLatitude;
       let lastLng = createDriverInitiatedOrderDto.deliveryLongitude;
-
-      // Sort destinations by order to ensure correct path calculation
-      const sortedDestinations = [...(createDriverInitiatedOrderDto.destinations || [])].sort((a, b) => {
-        // Since we removed order field, we'll use array index
-        return 0; // Keep original order
-      });
-
+      const sortedDestinations = [...(createDriverInitiatedOrderDto.destinations || [])];
       for (const dest of sortedDestinations) {
         totalDistance += this.calculateDistance(
           lastLat,
@@ -214,29 +229,51 @@ console.log("order data",createOrderDto)
       }
     }
 
-    const amount = this.calculateOrderAmount(totalDistance, createDriverInitiatedOrderDto.deliveryType);
+    // Price calculation
+    const BASE_RATE = 50;
+    const PER_KM_RATE = 10;
+    let amount = BASE_RATE + (totalDistance * PER_KM_RATE);
+    let discount = 0;
+    if (totalDistance > 20) {
+      discount += amount * 0.10;
+    }
+    if (createDriverInitiatedOrderDto.tripType === TripType.ROUND_TRIP) {
+      discount += amount * 0.05;
+    }
+    if (discount > amount) discount = amount;
+    const finalAmount = amount - discount;
 
-    // For createDriverInitiatedOrder
-    const { customerId: driverCustomerId, receiverName: driverReceiverName, receiverPhone: driverReceiverPhone, receiverAddress: driverReceiverAddress, ...driverOrderBaseClean } = {
-      ...createDriverInitiatedOrderDto,
-      driverId,
+    const order = this.orderRepository.create({
+      paymentType: createDriverInitiatedOrderDto.paymentType,
+      isOrderForOthers: true,
+      pickupAddress: createDriverInitiatedOrderDto.pickupAddress,
+      pickupLatitude: createDriverInitiatedOrderDto.pickupLatitude,
+      pickupLongitude: createDriverInitiatedOrderDto.pickupLongitude,
+      deliveryAddress: createDriverInitiatedOrderDto.deliveryAddress,
+      deliveryLatitude: createDriverInitiatedOrderDto.deliveryLatitude,
+      deliveryLongitude: createDriverInitiatedOrderDto.deliveryLongitude,
+      deliveryType: createDriverInitiatedOrderDto.deliveryType,
+      tripType: createDriverInitiatedOrderDto.tripType,
+      itemType: createDriverInitiatedOrderDto.itemType,
+      scheduledTime: createDriverInitiatedOrderDto.scheduledDateTime,
+      promoCode: createDriverInitiatedOrderDto.promoCode,
+      destinations: createDriverInitiatedOrderDto.destinations,
+      senderName: createDriverInitiatedOrderDto.senderName,
+      senderPhone: createDriverInitiatedOrderDto.senderPhone,
+      senderAddress: createDriverInitiatedOrderDto.senderAddress,
       amount,
-      finalAmount: amount,
+      finalAmount,
+      discount,
       estimatedDistance: totalDistance,
       estimatedDuration: Math.round(totalDistance * 3),
       status: OrderStatus.PENDING,
       isDriverInitiated: true,
-      isOrderForOthers: createDriverInitiatedOrderDto.isOrderForOthers,
-      senderName: createDriverInitiatedOrderDto.senderName,
-      senderPhone: createDriverInitiatedOrderDto.senderPhone,
-      senderAddress: createDriverInitiatedOrderDto.senderAddress,
-      // Do not include receiverName, receiverPhone, receiverAddress for multi-destination
-    };
-    const driverOrder = this.orderRepository.create(driverOrderBaseClean);
-    const driverOrderObj = Array.isArray(driverOrder) ? driverOrder[0] : driverOrder;
-    driverOrderObj.customerId = customer.id;
-    await this.orderRepository.save(driverOrderObj);
-    return driverOrderObj;
+      customerId: customer.id,
+      driverId,
+    });
+
+    await this.orderRepository.save(order);
+    return order;
   }
 
   async getCustomerOrders(customerId: string, filterDto: OrderFilterDto) {
@@ -343,9 +380,15 @@ console.log("order data",createOrderDto)
   async getDriverOrders(driverId: string, filterDto: OrderFilterDto) {
     const { status, page = 1, limit = 10, deliveryType, tripType, search } = filterDto;
 
+    // First, find the driver by userId (since driverId is actually the user ID from JWT)
+    const driver = await this.driverService.findByUserId(driverId);
+    if (!driver) {
+      throw new NotFoundException('Driver not found');
+    }
+
     const query = this.orderRepository
       .createQueryBuilder('order')
-      .innerJoin('order.delivery', 'delivery', 'delivery.driverId = :driverId', { driverId })
+      .innerJoin('order.delivery', 'delivery', 'delivery.driverId = :driverId', { driverId: driver.id })
       .leftJoinAndSelect('order.customer', 'customer')
       .leftJoinAndSelect('order.delivery', 'deliveryDetails')
       .leftJoinAndSelect('deliveryDetails.driver', 'driver')
@@ -429,7 +472,8 @@ console.log("order data",createOrderDto)
       throw new BadRequestException('Order has already been accepted by another driver');
     }
 
-    const driver = await this.driverService.findById(driverId);
+    // Find driver by userId (since driverId is actually the user ID from JWT)
+    const driver = await this.driverService.findByUserId(driverId);
     if (!driver) {
       throw new NotFoundException('Driver not found');
     }
@@ -447,7 +491,7 @@ console.log("order data",createOrderDto)
     // Create delivery record
     const delivery = this.deliveryRepository.create({
       orderId,
-      driverId,
+      driverId: driver.id,
       status: DeliveryStatus.ACCEPTED,
       pickupLatitude: order.pickupLatitude,
       pickupLongitude: order.pickupLongitude,
@@ -468,7 +512,8 @@ console.log("order data",createOrderDto)
   }
 
   async getNearbyOrders(driverId: string, latitude: number, longitude: number, radius: number) {
-    const driver = await this.driverService.findById(driverId);
+    // Find driver by userId (since driverId is actually the user ID from JWT)
+    const driver = await this.driverService.findByUserId(driverId);
     if (!driver) {
       throw new NotFoundException('Driver not found');
     }
@@ -553,7 +598,7 @@ console.log("order data",createOrderDto)
       this.deliveryRepository.create({
         orderId,
         driverId,
-        status: DeliveryStatus.PENDING,
+        status: DeliveryStatus.ACCEPTED,
         pickupLatitude: order.pickupLatitude,
         pickupLongitude: order.pickupLongitude,
         dropoffLatitude: order.deliveryLatitude,
@@ -731,7 +776,13 @@ console.log("order data",createOrderDto)
       throw new NotFoundException('Order not found');
     }
 
-    if (!order.delivery || order.delivery.driverId !== driverId) {
+    // Find driver by userId (since driverId is actually the user ID from JWT)
+    const driver = await this.driverService.findByUserId(driverId);
+    if (!driver) {
+      throw new NotFoundException('Driver not found');
+    }
+
+    if (!order.delivery || order.delivery.driverId !== driver.id) {
       throw new BadRequestException('Order is not assigned to this driver');
     }
 
@@ -1002,5 +1053,350 @@ console.log("order data",createOrderDto)
     selfOrderObj.customerId = customer.id;
     await this.orderRepository.save(selfOrderObj);
     return selfOrderObj;
+  }
+
+  async createCallCenterOrder(adminId: string, createDriverInitiatedOrderDto: CreateDriverInitiatedOrderDto) {
+    let customer;
+    // Always treat as order for others
+    createDriverInitiatedOrderDto.isOrderForOthers = true;
+
+    // Require sender and receiver info
+    if (!createDriverInitiatedOrderDto.senderName || !createDriverInitiatedOrderDto.senderPhone || !createDriverInitiatedOrderDto.senderAddress) {
+      throw new BadRequestException('Sender info is required');
+    }
+    if (createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION) {
+      if (!createDriverInitiatedOrderDto.destinations || createDriverInitiatedOrderDto.destinations.length === 0) {
+        throw new BadRequestException('At least one destination is required for multi-destination orders.');
+      }
+      // Set deliveryStatus to PENDING for each destination
+      createDriverInitiatedOrderDto.destinations = createDriverInitiatedOrderDto.destinations.map(dest => ({
+        ...dest,
+        deliveryStatus: dest.deliveryStatus || 'PENDING'
+      }));
+    } else {
+      if (!createDriverInitiatedOrderDto.receiverName || !createDriverInitiatedOrderDto.receiverPhone || !createDriverInitiatedOrderDto.receiverAddress) {
+        throw new BadRequestException('Receiver info is required');
+      }
+    }
+
+    // If customerId is provided, find the customer
+    if (createDriverInitiatedOrderDto.customerId) {
+      customer = await this.customerService.findOne(createDriverInitiatedOrderDto.customerId);
+      if (!customer) {
+        throw new NotFoundException('Customer not found');
+      }
+    } else {
+      // First check if a customer already exists with this phone number
+      const existingCustomer = await this.customerService.findByPhone(createDriverInitiatedOrderDto.senderPhone);
+      if (existingCustomer) {
+        customer = existingCustomer;
+      } else {
+        // Create a new customer based on sender information
+        customer = await this.customerService.create({
+          phoneNumber: createDriverInitiatedOrderDto.senderPhone,
+          fullName: createDriverInitiatedOrderDto.senderName,
+          address: createDriverInitiatedOrderDto.senderAddress,
+          isPhoneVerified: true,
+          isProfileComplete: true,
+        });
+      }
+    }
+
+    // Calculate distance
+    let totalDistance = 0;
+    if (createDriverInitiatedOrderDto.tripType === TripType.ONE_WAY) {
+      totalDistance = this.calculateDistance(
+        createDriverInitiatedOrderDto.pickupLatitude,
+        createDriverInitiatedOrderDto.pickupLongitude,
+        createDriverInitiatedOrderDto.deliveryLatitude,
+        createDriverInitiatedOrderDto.deliveryLongitude
+      );
+    } else if (createDriverInitiatedOrderDto.tripType === TripType.ROUND_TRIP) {
+      totalDistance = this.calculateDistance(
+        createDriverInitiatedOrderDto.pickupLatitude,
+        createDriverInitiatedOrderDto.pickupLongitude,
+        createDriverInitiatedOrderDto.deliveryLatitude,
+        createDriverInitiatedOrderDto.deliveryLongitude
+      ) * 2;
+    } else if (createDriverInitiatedOrderDto.tripType === TripType.MULTI_DESTINATION) {
+      totalDistance += this.calculateDistance(
+        createDriverInitiatedOrderDto.pickupLatitude,
+        createDriverInitiatedOrderDto.pickupLongitude,
+        createDriverInitiatedOrderDto.deliveryLatitude,
+        createDriverInitiatedOrderDto.deliveryLongitude,
+      );
+      let lastLat = createDriverInitiatedOrderDto.deliveryLatitude;
+      let lastLng = createDriverInitiatedOrderDto.deliveryLongitude;
+      const sortedDestinations = [...(createDriverInitiatedOrderDto.destinations || [])];
+      for (const dest of sortedDestinations) {
+        totalDistance += this.calculateDistance(
+          lastLat,
+          lastLng,
+          dest.latitude,
+          dest.longitude,
+        );
+        lastLat = dest.latitude;
+        lastLng = dest.longitude;
+      }
+    }
+
+    // Price calculation
+    const BASE_RATE = 50;
+    const PER_KM_RATE = 10;
+    let amount = BASE_RATE + (totalDistance * PER_KM_RATE);
+    let discount = 0;
+    if (totalDistance > 20) {
+      discount += amount * 0.10;
+    }
+    if (createDriverInitiatedOrderDto.tripType === TripType.ROUND_TRIP) {
+      discount += amount * 0.05;
+    }
+    if (discount > amount) discount = amount;
+    const finalAmount = amount - discount;
+
+    // Find available driver near pickup location
+    const availableDrivers = await this.driverService.findAvailableDrivers();
+    let assignedDriver = null;
+    
+    if (availableDrivers.length > 0) {
+      // Find the closest driver to pickup location
+      let closestDriver = availableDrivers[0];
+      let minDistance = Infinity;
+      
+      for (const driver of availableDrivers) {
+        if (driver.latitude && driver.longitude) {
+          const distance = this.calculateDistance(
+            createDriverInitiatedOrderDto.pickupLatitude,
+            createDriverInitiatedOrderDto.pickupLongitude,
+            driver.latitude,
+            driver.longitude
+          );
+          if (distance < minDistance) {
+            minDistance = distance;
+            closestDriver = driver;
+          }
+        }
+      }
+      
+      assignedDriver = closestDriver;
+    }
+
+    const order = this.orderRepository.create({
+      paymentType: createDriverInitiatedOrderDto.paymentType,
+      isOrderForOthers: true,
+      pickupAddress: createDriverInitiatedOrderDto.pickupAddress,
+      pickupLatitude: createDriverInitiatedOrderDto.pickupLatitude,
+      pickupLongitude: createDriverInitiatedOrderDto.pickupLongitude,
+      deliveryAddress: createDriverInitiatedOrderDto.deliveryAddress,
+      deliveryLatitude: createDriverInitiatedOrderDto.deliveryLatitude,
+      deliveryLongitude: createDriverInitiatedOrderDto.deliveryLongitude,
+      deliveryType: createDriverInitiatedOrderDto.deliveryType,
+      tripType: createDriverInitiatedOrderDto.tripType,
+      itemType: createDriverInitiatedOrderDto.itemType,
+      scheduledTime: createDriverInitiatedOrderDto.scheduledDateTime,
+      promoCode: createDriverInitiatedOrderDto.promoCode,
+      destinations: createDriverInitiatedOrderDto.destinations,
+      senderName: createDriverInitiatedOrderDto.senderName,
+      senderPhone: createDriverInitiatedOrderDto.senderPhone,
+      senderAddress: createDriverInitiatedOrderDto.senderAddress,
+      amount,
+      finalAmount,
+      discount,
+      estimatedDistance: totalDistance,
+      estimatedDuration: Math.round(totalDistance * 3),
+      status: OrderStatus.PENDING,
+      isDriverInitiated: false, // Not driver initiated, but call center initiated
+      customerId: customer.id,
+      driverId: assignedDriver?.id || null,
+    });
+
+    await this.orderRepository.save(order);
+
+    // If driver was assigned, create delivery record
+    if (assignedDriver) {
+      const delivery = this.deliveryRepository.create({
+        orderId: order.id,
+        driverId: assignedDriver.id,
+        status: DeliveryStatus.ACCEPTED,
+        pickupLatitude: order.pickupLatitude,
+        pickupLongitude: order.pickupLongitude,
+        dropoffLatitude: order.deliveryLatitude,
+        dropoffLongitude: order.deliveryLongitude,
+        destinationProgress: [],
+        isReturnTrip: false,
+        driverEarnings: this.calculateDriverEarnings(order.finalAmount),
+      });
+      await this.deliveryRepository.save(delivery);
+    }
+
+    return {
+      order,
+      assignedDriver: assignedDriver ? {
+        id: assignedDriver.id,
+        fullName: assignedDriver.fullName,
+        phoneNumber: assignedDriver.phoneNumber,
+        averageRating: assignedDriver.averageRating,
+      } : null,
+      message: assignedDriver ? 'Order created and driver assigned' : 'Order created, no available drivers'
+    };
+  }
+
+  /**
+   * Get orders accepted by a specific driver (both driver-initiated and customer-initiated)
+   */
+  async getOrdersByDriverId(driverId: string, filterDto: OrderFilterDto) {
+    const { status, page = 1, limit = 10, deliveryType, tripType, search, orderType } = filterDto;
+
+    // First, find the driver by userId (since driverId is actually the user ID from JWT)
+    let driver;
+    try {
+      driver = await this.driverService.findByUserId(driverId);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw new NotFoundException(`Driver not found for user ID: ${driverId}. Please ensure the driver profile exists.`);
+      }
+      throw error;
+    }
+
+    if (!driver) {
+      throw new NotFoundException(`Driver not found for user ID: ${driverId}. Please ensure the driver profile exists.`);
+    }
+
+    const query = this.orderRepository
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.customer', 'customer')
+      .leftJoinAndSelect('order.delivery', 'delivery')
+      .leftJoinAndSelect('delivery.driver', 'driver')
+      .where('delivery.driverId = :driverId', { driverId: driver.id })
+      .orderBy('order.createdAt', 'DESC');
+
+    if (status) {
+      query.andWhere('order.status = :status', { status });
+    }
+
+    if (deliveryType) {
+      query.andWhere('order.deliveryType = :deliveryType', { deliveryType });
+    }
+
+    if (tripType) {
+      query.andWhere('order.tripType = :tripType', { tripType });
+    }
+
+    // Filter by order type (driver-initiated or customer-initiated)
+    if (orderType === 'driver-initiated') {
+      query.andWhere('order.isDriverInitiated = :isDriverInitiated', { isDriverInitiated: true });
+    } else if (orderType === 'customer-initiated') {
+      query.andWhere('order.isDriverInitiated = :isDriverInitiated', { isDriverInitiated: false });
+    }
+
+    if (search) {
+      query.andWhere(
+        '(order.pickupAddress ILIKE :search OR order.deliveryAddress ILIKE :search OR order.senderName ILIKE :search OR order.receiverName ILIKE :search)',
+        { search: `%${search}%` },
+      );
+    }
+
+    const [orders, total] = await query
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      orders,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  /**
+   * Get all orders with advanced filtering and pagination (Admin)
+   */
+  async getAllOrdersWithFilters(filterDto: any) {
+    const { 
+      status, 
+      startDate, 
+      endDate, 
+      page = 1, 
+      limit = 10, 
+      deliveryType, 
+      tripType, 
+      paymentType,
+      orderType,
+      driverId,
+      customerId,
+      search 
+    } = filterDto;
+
+    const query = this.orderRepository
+      .createQueryBuilder('order')
+      .leftJoinAndSelect('order.customer', 'customer')
+      .leftJoinAndSelect('order.delivery', 'delivery')
+      .leftJoinAndSelect('delivery.driver', 'driver')
+      .orderBy('order.createdAt', 'DESC');
+
+    if (status) {
+      query.andWhere('order.status = :status', { status });
+    }
+
+    if (deliveryType) {
+      query.andWhere('order.deliveryType = :deliveryType', { deliveryType });
+    }
+
+    if (tripType) {
+      query.andWhere('order.tripType = :tripType', { tripType });
+    }
+
+    if (paymentType) {
+      query.andWhere('order.paymentType = :paymentType', { paymentType });
+    }
+
+    // Filter by order type
+    if (orderType === 'driver-initiated') {
+      query.andWhere('order.isDriverInitiated = :isDriverInitiated', { isDriverInitiated: true });
+    } else if (orderType === 'customer-initiated') {
+      query.andWhere('order.isDriverInitiated = :isDriverInitiated', { isDriverInitiated: false });
+    }
+
+    if (driverId) {
+      query.andWhere('delivery.driverId = :driverId', { driverId });
+    }
+
+    if (customerId) {
+      query.andWhere('order.customerId = :customerId', { customerId });
+    }
+
+    if (startDate) {
+      query.andWhere('order.createdAt >= :startDate', { startDate: new Date(startDate) });
+    }
+
+    if (endDate) {
+      query.andWhere('order.createdAt <= :endDate', { endDate: new Date(endDate) });
+    }
+
+    if (search) {
+      query.andWhere(
+        '(order.pickupAddress ILIKE :search OR order.deliveryAddress ILIKE :search OR order.senderName ILIKE :search OR order.receiverName ILIKE :search OR customer.fullName ILIKE :search OR driver.fullName ILIKE :search)',
+        { search: `%${search}%` },
+      );
+    }
+
+    const [orders, total] = await query
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      orders,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
   }
 }

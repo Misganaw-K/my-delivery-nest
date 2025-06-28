@@ -10,8 +10,10 @@ import * as helmet from "helmet"
 import * as fs from "fs"
 import * as path from "path"
 import { NestExpressApplication } from "@nestjs/platform-express"
+import { ensureSuperAdmin } from "./scripts/create-super-admin"
 
 async function bootstrap() {
+  await ensureSuperAdmin();
   const logger = new Logger("Bootstrap")
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true, // Required for Stripe webhooks

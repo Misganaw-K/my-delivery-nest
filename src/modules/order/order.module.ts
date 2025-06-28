@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common"
+import { Module, forwardRef } from "@nestjs/common"
 import { TypeOrmModule } from "@nestjs/typeorm"
 
 import { OrderController } from "./order.controller"
@@ -11,11 +11,11 @@ import { DriverModule } from "../driver/driver.module"
 @Module({
   imports: [
     TypeOrmModule.forFeature([Order, Delivery]),
-    CustomerModule,
-    DriverModule,
+    forwardRef(() => CustomerModule),
+    forwardRef(() => DriverModule),
   ],
   controllers: [OrderController],
   providers: [OrderService],
-  exports: [OrderService],
+  exports: [OrderService, TypeOrmModule.forFeature([Order])],
 })
 export class OrderModule {}

@@ -5,7 +5,7 @@ import { PasswordService } from '../modules/auth/services/password.service';
 import { UserRole } from '../common/enums/user-role.enum';
 import { ConfigService } from '@nestjs/config';
 
-async function bootstrap() {
+export async function ensureSuperAdmin() {
   const app = await NestFactory.createApplicationContext(AppModule);
 
   const userService = app.get(UserService);
@@ -57,6 +57,4 @@ async function bootstrap() {
   } finally {
     await app.close();
   }
-}
-
-bootstrap(); 
+} 

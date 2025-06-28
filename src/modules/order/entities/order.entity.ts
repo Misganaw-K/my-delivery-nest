@@ -143,9 +143,10 @@ export class Order {
     recipientFullName: string;
     recipientPhoneNumber: string;
     recipientEmail?: string;
-    status: string;
+    status?: string;
     itemCode?: string;
     items?: any[];
+    deliveryStatus?: string;
   }[]
 
   @Column({

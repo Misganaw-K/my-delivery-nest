@@ -4,7 +4,6 @@ import { MulterModule } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
 import { Customer } from './entities/customer.entity';
-import { Order } from '../order/entities/order.entity';
 import { CustomerService } from './customer.service';
 import { CustomerController } from './customer.controller';
 import { AuthModule } from '../auth/auth.module';
@@ -12,10 +11,11 @@ import { SharedModule } from '../shared/shared.module';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { SavedAddress } from './entities/saved-address.entity';
+import { OrderModule } from '../order/order.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Customer, Order, SavedAddress]),
+    TypeOrmModule.forFeature([Customer, SavedAddress]),
     MulterModule.register({
       storage: diskStorage({
         destination: './uploads/profiles',
@@ -27,6 +27,7 @@ import { SavedAddress } from './entities/saved-address.entity';
     }),
     SharedModule,
     forwardRef(() => AuthModule),
+    forwardRef(() => OrderModule),
   ],
   controllers: [CustomerController],
   providers: [

@@ -87,4 +87,8 @@ export class DestinationDto {
   @ValidateNested({ each: true })
   @Type(() => DestinationItemDto)
   items?: DestinationItemDto[];
+
+  @IsOptional()
+  @IsString()
+  deliveryStatus?: string;
 } 

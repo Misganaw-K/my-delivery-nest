@@ -92,6 +92,19 @@ export class DriverService {
     return this.driverRepository.findOne({ where: { phoneNumber } });
   }
 
+  async findByUserId(userId: string): Promise<Driver> {
+    const driver = await this.driverRepository.findOne({
+      where: { userId },
+      relations: ['vehicles', 'user'],
+    });
+
+    if (!driver) {
+      throw new NotFoundException('Driver not found');
+    }
+
+    return driver;
+  }
+
   async findById(id: string): Promise<Driver> {
     const driver = await this.driverRepository.findOne({
       where: { id },
@@ -228,25 +241,11 @@ export class DriverService {
   /**
    * Update driver's average rating and total ratings
    */
-  async updateDriverRating(driverId: string, averageRating: number, totalRatings: number) {
+  async updateDriverRating(driverId: string, averageRating: number, totalRatings: number): Promise<Driver> {
     const driver = await this.findById(driverId);
-    if (!driver) {
-      throw new NotFoundException('Driver not found');
-    }
-
     driver.averageRating = averageRating;
     driver.totalRatings = totalRatings;
-
-    await this.driverRepository.save(driver);
-
-    return {
-      message: 'Driver rating updated successfully',
-      driver: {
-        id: driver.id,
-        averageRating: driver.averageRating,
-        totalRatings: driver.totalRatings,
-      },
-    };
+    return await this.driverRepository.save(driver);
   }
 
   async updateLocation(id: string, latitude: number, longitude: number): Promise<Driver> {
@@ -293,5 +292,17 @@ export class DriverService {
     driver.isPhoneVerified = false; // Keep phone verification false when rejected
     
     return await this.driverRepository.save(driver);
+  }
+
+  async findAvailableDrivers(): Promise<Driver[]> {
+    return await this.driverRepository.find({
+      where: {
+        isOnline: true,
+        isAvailable: true,
+        approvalStatus: DriverStatus.APPROVED,
+        isActive: true,
+      },
+      order: { lastOnlineAt: 'DESC' },
+    });
   }
 } 

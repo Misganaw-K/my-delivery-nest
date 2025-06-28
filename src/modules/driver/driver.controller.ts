@@ -12,6 +12,11 @@ import { diskStorage } from 'multer';
 import { extname } from 'path';
 import { AuthGuard } from '@nestjs/passport';
 import { UpdateOnlineStatusDto, UpdateAvailabilityStatusDto, UpdateLocationAndAvailabilityDto, FindNearbyDriversDto } from './dto/update-driver-status.dto';
+import { OrderService } from '../order/order.service';
+import { OrderFilterDto } from '../order/dto/order-filter.dto';
+import { OrderStatus } from '../../common/enums/order-status.enum';
+import { DeliveryType } from '../../common/enums/delivery-type.enum';
+import { TripType } from '../../common/enums/trip-type.enum';
 
 @ApiTags('Driver Management')
 @Controller('drivers')
@@ -20,6 +25,7 @@ import { UpdateOnlineStatusDto, UpdateAvailabilityStatusDto, UpdateLocationAndAv
 export class DriverController {
   constructor(
     private readonly driverService: DriverService,
+    private readonly orderService: OrderService,
   ) {}
 
   @Post('register')
@@ -140,6 +146,29 @@ export class DriverController {
       throw new ForbiddenException("You can only view your own profile");
     }
     return this.driverService.findById(id);
+  }
+
+  @Get(':id/orders')
+  @Roles(UserRole.ADMIN, UserRole.DRIVER)
+  @ApiOperation({ summary: 'Get orders for a specific driver (Admin & Driver)' })
+  @ApiResponse({ status: 200, description: 'Driver orders retrieved successfully' })
+  @ApiQuery({ name: 'status', enum: OrderStatus, required: false })
+  @ApiQuery({ name: 'deliveryType', enum: DeliveryType, required: false })
+  @ApiQuery({ name: 'tripType', enum: TripType, required: false })
+  @ApiQuery({ name: 'orderType', enum: ['driver-initiated', 'customer-initiated'], required: false })
+  @ApiQuery({ name: 'search', type: String, required: false, description: 'Search by address, sender, or receiver name' })
+  @ApiQuery({ name: 'page', type: Number, required: false, example: 1 })
+  @ApiQuery({ name: 'limit', type: Number, required: false, example: 10 })
+  async getDriverOrders(
+    @Param('id') id: string,
+    @Request() req,
+    @Query() filterDto: OrderFilterDto,
+  ) {
+    // Drivers can only view their own orders
+    if (req.user.role === UserRole.DRIVER && req.user.id !== id) {
+      throw new ForbiddenException("You can only view your own orders");
+    }
+    return this.orderService.getOrdersByDriverId(id, filterDto);
   }
 
   @Put(':id')

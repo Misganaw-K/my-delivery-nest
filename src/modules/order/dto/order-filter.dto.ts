@@ -4,6 +4,7 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger"
 import { OrderStatus } from "../../../common/enums/order-status.enum"
 import { DeliveryType } from "../../../common/enums/delivery-type.enum"
 import { TripType } from "../../../common/enums/trip-type.enum"
+import { PaymentType } from "../../../common/enums/payment-type.enum"
 import { PaginationDto } from "../../../common/dto/pagination.dto"
 
 export class OrderFilterDto extends PaginationDto {
@@ -21,6 +22,29 @@ export class OrderFilterDto extends PaginationDto {
   @IsOptional()
   @IsEnum(TripType)
   tripType?: TripType
+
+  @ApiPropertyOptional({ enum: PaymentType, description: 'Filter orders by payment type' })
+  @IsOptional()
+  @IsEnum(PaymentType)
+  paymentType?: PaymentType
+
+  @ApiPropertyOptional({ 
+    enum: ['driver-initiated', 'customer-initiated'], 
+    description: 'Filter orders by order type' 
+  })
+  @IsOptional()
+  @IsString()
+  orderType?: string
+
+  @ApiPropertyOptional({ description: 'Filter orders by driver ID' })
+  @IsOptional()
+  @IsString()
+  driverId?: string
+
+  @ApiPropertyOptional({ description: 'Filter orders by customer ID' })
+  @IsOptional()
+  @IsString()
+  customerId?: string
 
   @ApiPropertyOptional({ description: 'Filter orders by a search term (e.g., address, receiver name)' })
   @IsOptional()

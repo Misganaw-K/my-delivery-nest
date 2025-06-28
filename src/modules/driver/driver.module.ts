@@ -8,6 +8,7 @@ import { Vehicle } from '../vehicle/entities/vehicle.entity';
 import { Delivery } from '../delivery/entities/delivery.entity';
 import { VehicleModule } from '../vehicle/vehicle.module';
 import { AuthModule } from '../auth/auth.module';
+import { OrderModule } from '../order/order.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { AuthModule } from '../auth/auth.module';
     ]),
     VehicleModule,
     forwardRef(() => AuthModule),
+    forwardRef(() => OrderModule),
   ],
   controllers: [DriverController],
   providers: [DriverService],
