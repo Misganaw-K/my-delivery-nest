@@ -18,7 +18,7 @@ import { OrderModule } from '../order/order.module';
       Vehicle,
       Delivery,
     ]),
-    VehicleModule,
+    forwardRef(() => VehicleModule),
     forwardRef(() => AuthModule),
     forwardRef(() => OrderModule),
   ],

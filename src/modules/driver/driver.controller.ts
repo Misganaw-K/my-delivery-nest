@@ -71,21 +71,6 @@ export class DriverController {
     }
   }
 
-  @Get('driver-stat')
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: "Get admin's driver dashboard data" })
-  @ApiResponse({ status: 200, description: "Admin dashboard data retrieved successfully" })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
-  async getAdminDashboard(
-    @Query('page') page: string = '1',
-    @Query('limit') limit: string = '10'
-  ) {
-    const pageNum = parseInt(page, 10) || 1;
-    const limitNum = parseInt(limit, 10) || 10;
-    return this.driverService.getAdminDashboardData(pageNum, limitNum);
-  }
-
   @Get('profile')
   @Roles(UserRole.DRIVER)
   @ApiOperation({ summary: "Get driver's own profile" })
@@ -94,34 +79,7 @@ export class DriverController {
     return this.driverService.findById(req.user.id);
   }
 
-  @Put('profile')
-  @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: "Update driver's own profile" })
-  @ApiResponse({ status: 200, description: "Profile updated successfully" })
-  @UseInterceptors(
-    FileInterceptor('driverPhoto', {
-      storage: diskStorage({
-        destination: './uploads/drivers',
-        filename: (req, file, cb) => {
-          const randomName = Array(32)
-            .fill(null)
-            .map(() => Math.round(Math.random() * 16).toString(16))
-            .join('');
-          return cb(null, `${randomName}${extname(file.originalname)}`);
-        },
-      }),
-    }),
-  )
-  async updateProfile(
-    @Request() req,
-    @Body() updateDriverDto: UpdateDriverDto,
-    @UploadedFile() driverPhoto: Express.Multer.File,
-  ) {
-    const photoPath = driverPhoto ? driverPhoto.path : null;
-    return this.driverService.update(req.user.id, { ...updateDriverDto, driverPhoto:photoPath });
-  }
-
-  @Get()
+  @Get("all")
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Get all drivers (Admin only)' })
   @ApiResponse({ status: 200, description: 'Return all drivers.' })
@@ -137,38 +95,11 @@ export class DriverController {
   }
 
   @Get(':id')
-  @Roles(UserRole.ADMIN, UserRole.DRIVER)
+  @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Get driver by id (Admin & Driver)' })
   @ApiResponse({ status: 200, description: 'Return driver by id.' })
   async findOne(@Param('id') id: string, @Request() req) {
-    // Drivers can only view their own profile
-    if (req.user.role === UserRole.DRIVER && req.user.id !== id) {
-      throw new ForbiddenException("You can only view your own profile");
-    }
     return this.driverService.findById(id);
-  }
-
-  @Get(':id/orders')
-  @Roles(UserRole.ADMIN, UserRole.DRIVER)
-  @ApiOperation({ summary: 'Get orders for a specific driver (Admin & Driver)' })
-  @ApiResponse({ status: 200, description: 'Driver orders retrieved successfully' })
-  @ApiQuery({ name: 'status', enum: OrderStatus, required: false })
-  @ApiQuery({ name: 'deliveryType', enum: DeliveryType, required: false })
-  @ApiQuery({ name: 'tripType', enum: TripType, required: false })
-  @ApiQuery({ name: 'orderType', enum: ['driver-initiated', 'customer-initiated'], required: false })
-  @ApiQuery({ name: 'search', type: String, required: false, description: 'Search by address, sender, or receiver name' })
-  @ApiQuery({ name: 'page', type: Number, required: false, example: 1 })
-  @ApiQuery({ name: 'limit', type: Number, required: false, example: 10 })
-  async getDriverOrders(
-    @Param('id') id: string,
-    @Request() req,
-    @Query() filterDto: OrderFilterDto,
-  ) {
-    // Drivers can only view their own orders
-    if (req.user.role === UserRole.DRIVER && req.user.id !== id) {
-      throw new ForbiddenException("You can only view your own orders");
-    }
-    return this.orderService.getOrdersByDriverId(id, filterDto);
   }
 
   @Put(':id')
@@ -211,46 +142,6 @@ export class DriverController {
     return this.driverService.delete(id);
   }
 
-  @Get(':id/vehicles')
-  @Roles(UserRole.ADMIN, UserRole.DRIVER)
-  @ApiOperation({ summary: 'Get driver vehicles (Admin & Driver)' })
-  @ApiResponse({ status: 200, description: 'Return driver vehicles.' })
-  async getVehicles(@Param('id') id: string, @Request() req) {
-    // Drivers can only view their own vehicles
-    if (req.user.role === UserRole.DRIVER && req.user.id !== id) {
-      throw new ForbiddenException("You can only view your own vehicles");
-    }
-    return this.driverService.getVehicles(id);
-  }
-
-  @Get(':id/delivery-history')
-  @Roles(UserRole.ADMIN, UserRole.DRIVER)
-  @ApiOperation({ summary: 'Get driver delivery history' })
-  @ApiResponse({ status: 200, description: 'Return driver delivery history.' })
-  async getDeliveryHistory(@Param('id') id: string, @Request() req) {
-    // Drivers can only view their own delivery history
-    if (req.user.role === UserRole.DRIVER && req.user.id !== id) {
-      throw new ForbiddenException("You can only view your own delivery history");
-    }
-    return this.driverService.getDeliveryHistory(id);
-  }
-
-  @Put(':id/location')
-  @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: 'Update driver location' })
-  @ApiResponse({ status: 200, description: 'Driver location updated successfully' })
-  async updateLocation(
-    @Param('id') id: string,
-    @Body() locationData: { latitude: number; longitude: number },
-    @Request() req
-  ) {
-    // Drivers can only update their own location
-    if (req.user.id !== id) {
-      throw new ForbiddenException("You can only update your own location");
-    }
-    return this.driverService.updateLocation(id, locationData.latitude, locationData.longitude);
-  }
-
   @Get(':id/history')
   @Roles(UserRole.ADMIN, UserRole.DRIVER)
   @ApiOperation({ summary: 'Get driver delivery history (Admin and Driver)' })
@@ -270,18 +161,6 @@ export class DriverController {
     const pageNum = parseInt(page, 10) || 1;
     const limitNum = parseInt(limit, 10) || 10;
     return this.driverService.getDeliveryHistory(id, pageNum, limitNum);
-  }
-
-  @Get(':id/stats')
-  @Roles(UserRole.ADMIN, UserRole.DRIVER)
-  @ApiOperation({ summary: 'Get driver statistics (Admin and Driver)' })
-  @ApiResponse({ status: 200, description: 'Driver statistics retrieved successfully' })
-  async getStats(@Param('id') id: string, @Request() req) {
-    // Drivers can only view their own stats
-    if (req.user.role === UserRole.DRIVER && req.user.id !== id) {
-      throw new ForbiddenException('You can only view your own statistics');
-    }
-    return this.driverService.getDriverStats(id);
   }
 
   @Put(':id/approve-with-vehicle')

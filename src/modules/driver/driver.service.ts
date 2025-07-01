@@ -43,51 +43,7 @@ export class DriverService {
     };
   }
 
-  async getAdminDashboardData(page: number = 1, limit: number = 10) {
-    const [drivers, total] = await this.driverRepository.findAndCount({
-      relations: ['vehicles', 'user'],
-      skip: (page - 1) * limit,
-      take: limit,
-      order: { createdAt: 'DESC' },
-    });
-
-    const [
-      totalActive,
-      totalInactive,
-      totalPending,
-      totalApproved
-    ] = await Promise.all([
-      this.driverRepository.count({ where: { isActive: true } }),
-      this.driverRepository.count({ where: { isActive: false } }),
-      this.driverRepository.count({ where: { approvalStatus: DriverStatus.PENDING } }),
-      this.driverRepository.count({ where: { approvalStatus: DriverStatus.APPROVED } }),
-    ]);
-
-    return {
-      drivers: drivers.map(driver => ({
-        id: driver.id,
-        fullName: driver.fullName,
-        email: driver.user.email,
-        phoneNumber: driver.phoneNumber,
-        isActive: driver.isActive,
-        approvalStatus: driver.approvalStatus,
-        vehicles: driver.vehicles,
-        createdAt: driver.createdAt,
-      })),
-      total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
-      stats: {
-        totalActive,
-        totalInactive,
-        totalPending,
-        totalApproved,
-        total,
-      },
-    };
-  }
-
+ 
   async findByPhone(phoneNumber: string) {
     return this.driverRepository.findOne({ where: { phoneNumber } });
   }
@@ -248,15 +204,6 @@ export class DriverService {
     return await this.driverRepository.save(driver);
   }
 
-  async updateLocation(id: string, latitude: number, longitude: number): Promise<Driver> {
-    const driver = await this.findById(id);
-    if(!driver){
-      throw new NotFoundException('Driver not found');
-    }
-    driver.latitude = latitude;
-    driver.longitude = longitude;
-    return await this.driverRepository.save(driver);
-  }
 
   async getVehicles(id: string): Promise<Vehicle[]> {
     const driver = await this.findById(id);

@@ -47,7 +47,7 @@ export class CustomerService {
   async findOne(id: string) {
     const customer = await this.customerRepository.findOne({ 
       where: { id },
-      relations: ['orders'],
+      // relations: ['orders'],
     });
 
     if (!customer) {
@@ -114,84 +114,6 @@ export class CustomerService {
       totalSpent,
       averageOrderValue: completedOrders > 0 ? totalSpent / completedOrders : 0,
       averageRating,
-    };
-  }
-
-  async getDashboardData(customerId: string) {
-    const customer = await this.customerRepository.findOne({
-      where: { id: customerId },
-      relations: ['orders', 'orders.delivery'],
-    });
-
-    if (!customer) {
-      throw new NotFoundException('Customer not found');
-    }
-
-    const totalOrders = customer.orders.length;
-    const completedOrders = customer.orders.filter(order => order.status === OrderStatus.DELIVERED).length;
-    const pendingOrders = customer.orders.filter(order => [OrderStatus.PENDING, OrderStatus.ACCEPTED].includes(order.status)).length;
-    const inProgressOrders = customer.orders.filter(order => [OrderStatus.PICKED_UP, OrderStatus.IN_TRANSIT].includes(order.status)).length;
-
-    const totalSpent = customer.orders
-      .filter(order => order.status === OrderStatus.DELIVERED)
-      .reduce((sum, order) => sum + order.finalAmount, 0);
-
-    return {
-      profile: {
-        id: customer.id,
-        fullName: customer.fullName,
-        phoneNumber: customer.phoneNumber,
-        email: customer.email,
-        address: customer.address,
-      },
-      stats: {
-        totalOrders,
-        completedOrders,
-        pendingOrders,
-        inProgressOrders,
-        totalSpent,
-        averageOrderValue: completedOrders > 0 ? totalSpent / completedOrders : 0,
-      },
-      recentOrders: customer.orders
-        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-        .slice(0, 5),
-    };
-  }
-
-  async getAdminDashboardData(page: number = 1, limit: number = 10) {
-    const [customers, total] = await this.customerRepository.findAndCount({
-      relations: ['orders'],
-      skip: (page - 1) * limit,
-      take: limit,
-      order: { createdAt: 'DESC' },
-    });
-
-    const customerStats = customers.map(customer => {
-      const totalOrders = customer.orders.length;
-      const completedOrders = customer.orders.filter(order => order.status === OrderStatus.DELIVERED).length;
-      const totalSpent = customer.orders
-        .filter(order => order.status === OrderStatus.DELIVERED)
-        .reduce((sum, order) => sum + order.finalAmount, 0);
-
-      return {
-        id: customer.id,
-        fullName: customer.fullName,
-        phoneNumber: customer.phoneNumber,
-        email: customer.email,
-        totalOrders,
-        completedOrders,
-        totalSpent,
-        averageOrderValue: completedOrders > 0 ? totalSpent / completedOrders : 0,
-        joinedAt: customer.createdAt,
-      };
-    });
-
-    return {
-      data: customerStats,
-      total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
     };
   }
 

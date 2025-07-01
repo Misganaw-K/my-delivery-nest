@@ -25,29 +25,29 @@ export class CustomerController {
   @ApiOperation({ summary: "Get current customer's profile" })
   @ApiResponse({ status: 200, description: "Profile retrieved successfully" })
   async getProfile(@Request() req) {
-    console.log('🛠️ Debug - req.user:', req.user);
     return this.customerService.findOne(req.user.id);
   }
   
-  @Get()
+  @Get('all')
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: "Get all customers (Admin only)" })
   @ApiResponse({ status: 200, description: "Customers retrieved successfully" })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
   findAll(
-    @Query('page', ParseIntPipe) page = 1,
-    @Query('limit', ParseIntPipe) limit = 10
+    @Query('page') page?: string,
+    @Query('limit') limit?: string
   ) {
-    return this.customerService.findAll(page, limit);
+    const pageNum = page && !isNaN(Number(page)) && page !== '' ? Number(page) : 1;
+    const limitNum = limit && !isNaN(Number(limit)) && limit !== '' ? Number(limit) : 10;
+    return this.customerService.findAll(pageNum, limitNum);
   }
 
   @Get(":id")
-  @Roles(UserRole.ADMIN, UserRole.CUSTOMER)
-  @ApiOperation({ summary: "Get customer by ID (Admin and Customer)" })
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Get customer by ID (Admin only)" })
   @ApiResponse({ status: 200, description: "Customer retrieved successfully" })
   async findOne(@Param("id") id: string, @Request() req) {
-    // Customers can only view their own profile
     if (req.user.role === UserRole.CUSTOMER && req.user.id !== id) {
       throw new ForbiddenException("You can only view your own profile")
     }
@@ -62,39 +62,16 @@ export class CustomerController {
   @ApiQuery({ name: "limit", required: false, type: Number })
   async getHistory(
     @Param("id") id: string,
-    @Query("page") page: number = 1,
-    @Query("limit") limit: number = 10,
-    @Request() req
+    @Request() req,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string
   ) {
-    // Customers can only view their own history
+    const pageNum = page && !isNaN(Number(page)) && page !== '' ? Number(page) : 1;
+    const limitNum = limit && !isNaN(Number(limit)) && limit !== '' ? Number(limit) : 10;
     if (req.user.role === UserRole.CUSTOMER && req.user.id !== id) {
       throw new ForbiddenException("You can only view your own history")
     }
-    return this.customerService.getOrderHistory(id, page, limit)
-  }
-
-  @Get(":id/stats")
-  @Roles(UserRole.ADMIN, UserRole.CUSTOMER)
-  @ApiOperation({ summary: "Get customer statistics (Admin and Customer)" })
-  @ApiResponse({ status: 200, description: "Customer statistics retrieved successfully" })
-  async getStats(@Param("id") id: string, @Request() req) {
-    // Customers can only view their own stats
-    if (req.user.role === UserRole.CUSTOMER && req.user.id !== id) {
-      throw new ForbiddenException("You can only view your own statistics")
-    }
-    return this.customerService.getCustomerStats(id)
-  }
-
-  @Get(":id/dashboard")
-  @Roles(UserRole.ADMIN, UserRole.CUSTOMER)
-  @ApiOperation({ summary: "Get customer dashboard data (Admin and Customer)" })
-  @ApiResponse({ status: 200, description: "Customer dashboard data retrieved successfully" })
-  async getDashboard(@Param("id") id: string, @Request() req) {
-    // Customers can only view their own dashboard
-    if (req.user.role === UserRole.CUSTOMER && req.user.id !== id) {
-      throw new ForbiddenException("You can only view your own dashboard")
-    }
-    return this.customerService.getDashboardData(id)
+    return this.customerService.getOrderHistory(id, pageNum, limitNum)
   }
 
   @Patch(':id')

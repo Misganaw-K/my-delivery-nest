@@ -16,6 +16,7 @@ import { UserRole } from "../../common/enums/user-role.enum"
 import { VehicleStatus } from "../../common/enums/vehicle-status.enum"
 import { AssignVehicleDto } from './dto/assign-vehicle.dto'
 import { UploadVehicleDocumentDto } from './dto/upload-vehicle-document.dto'
+import { DriverService } from "../driver/driver.service"
 
 @ApiTags("Vehicles")
 @Controller("vehicles")
@@ -24,23 +25,10 @@ import { UploadVehicleDocumentDto } from './dto/upload-vehicle-document.dto'
 export class VehicleController {
   constructor(
     @Inject(VehicleService)
-    private readonly vehicleService: VehicleService
+    private readonly vehicleService: VehicleService,
+    @Inject(DriverService)
+    private readonly driverService: DriverService
   ) {}
-
-  @Get("admin-dashboard")
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: "Get admin's vehicle dashboard data" })
-  @ApiResponse({ status: 200, description: "Admin dashboard data retrieved successfully" })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
-  async getAdminDashboard(
-    @Query('page') page: string = '1',
-    @Query('limit') limit: string = '10'
-  ) {
-    const pageNum = parseInt(page, 10) || 1;
-    const limitNum = parseInt(limit, 10) || 10;
-    return this.vehicleService.getAdminDashboardData(pageNum, limitNum);
-  }
 
   @Post('register')
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -122,7 +110,15 @@ export class VehicleController {
     return this.vehicleService.updateVehicle(id, updateVehicleDto, req.user.id)
   }
 
-  @Get()
+  @Get('driver/:id')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get driver by ID (Admin only)' })
+  @ApiResponse({ status: 200, description: 'Driver retrieved successfully' })
+  async getDriverById(@Param('id') id: string) {
+    return this.driverService.findById(id);
+  }
+
+  @Get("all")
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: "Get all vehicles (Admin only)" })
   @ApiResponse({ status: 200, description: "Vehicles retrieved successfully" })
@@ -130,54 +126,13 @@ export class VehicleController {
   @ApiQuery({ name: 'limit', required: false, type: Number })
   @ApiQuery({ name: 'status', required: false, enum: VehicleStatus })
   async getAllVehicles(
-    @Query('page') page: string = '1',
-    @Query('limit') limit: string = '10',
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
     @Query('status') status?: VehicleStatus,
   ) {
-    const pageNum = parseInt(page, 10) || 1;
-    const limitNum = parseInt(limit, 10) || 10;
+    const pageNum = page && !isNaN(Number(page)) && page !== '' ? Number(page) : 1;
+    const limitNum = limit && !isNaN(Number(limit)) && limit !== '' ? Number(limit) : 10;
     return this.vehicleService.getAllVehicles(pageNum, limitNum, status)
-  }
-
-  @Post(':id/documents')
-  @UseInterceptors(
-    FileFieldsInterceptor(
-      [
-        { name: 'document', maxCount: 1 },
-      ],
-      {
-        storage: diskStorage({
-          destination: './uploads/vehicle-documents',
-          filename: (req, file, cb) => {
-            const randomName = Array(32)
-              .fill(null)
-              .map(() => Math.round(Math.random() * 16).toString(16))
-              .join('');
-            return cb(null, `${randomName}${extname(file.originalname)}`);
-          },
-        }),
-        fileFilter: (req, file, cb) => {
-          if (!file.originalname.match(/\.(pdf|jpg|jpeg|png)$/)) {
-            return cb(new Error('Only PDF and image files are allowed!'), false);
-          }
-          cb(null, true);
-        },
-        limits: {
-          fileSize: 5 * 1024 * 1024, // 5MB limit
-        },
-      },
-    ),
-  )
-  async uploadDocument(
-    @Param('id') id: string,
-    @Body() uploadDocumentDto: UploadVehicleDocumentDto,
-    @UploadedFiles()
-    files: {
-      document?: Express.Multer.File[];
-    },
-  ) {
-    const documentPath = files.document?.[0]?.path;
-    return this.vehicleService.addDocument(id, { ...uploadDocumentDto, documentPath });
   }
 
   @Put(':vehicleId/assign/:driverId')
@@ -196,8 +151,4 @@ export class VehicleController {
     return this.vehicleService.findOne(id);
   }
 
-  @Get('driver/:driverId')
-  async getDriverVehicles(@Param('driverId') driverId: string) {
-    return this.vehicleService.findByDriver(driverId);
-  }
 }

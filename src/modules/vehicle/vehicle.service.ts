@@ -26,65 +26,6 @@ export class VehicleService {
     private readonly driverRepository: Repository<Driver>,
   ) {}
 
-  async getAdminDashboardData(page = 1, limit = 10) {
-    const query = this.vehicleRepository
-      .createQueryBuilder("vehicle")
-      .leftJoinAndSelect("vehicle.driver", "driver")
-      .leftJoinAndSelect("vehicle.documents", "documents")
-      .orderBy("vehicle.createdAt", "DESC")
-      .skip((page - 1) * limit)
-      .take(limit);
-
-    const [vehicles, total] = await query.getManyAndCount();
-
-    // Get status counts
-    const [
-      totalPending,
-      totalApproved,
-      totalRejected,
-      totalSuspended
-    ] = await Promise.all([
-      this.vehicleRepository.count({ where: { status: VehicleStatus.PENDING } }),
-      this.vehicleRepository.count({ where: { status: VehicleStatus.APPROVED } }),
-      this.vehicleRepository.count({ where: { status: VehicleStatus.REJECTED } }),
-      this.vehicleRepository.count({ where: { status: VehicleStatus.SUSPENDED } })
-    ]);
-
-    const vehicleStats = vehicles.map(vehicle => ({
-      id: vehicle.id,
-      vehicleType: vehicle.vehicleType,
-      make: vehicle.make,
-      model: vehicle.model,
-      licensePlate: vehicle.licensePlate,
-      status: vehicle.status,
-      driver: vehicle.driver ? {
-        id: vehicle.driver.id,
-        fullName: vehicle.driver.fullName,
-        phoneNumber: vehicle.driver.phoneNumber,
-      } : null,
-      documents: vehicle.documents.map(doc => ({
-        type: doc.documentType,
-        path: doc.documentPath,
-        expiryDate: doc.expiryDate
-      })),
-      createdAt: vehicle.createdAt,
-    }));
-
-    return {
-      data: vehicleStats,
-      total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
-      stats: {
-        totalPending,
-        totalApproved,
-        totalRejected,
-        totalSuspended,
-        total: totalPending + totalApproved + totalRejected + totalSuspended,
-      }
-    };
-  }
 
   async createVehicle(createVehicleDto: CreateVehicleDto, driverId?: string, isAdminRegistration: boolean = false): Promise<Vehicle> {
     if (driverId) {
@@ -147,12 +88,6 @@ export class VehicleService {
     return vehicle;
   }
 
-  async findByDriver(driverId: string): Promise<Vehicle[]> {
-    return await this.vehicleRepository.find({
-      where: { driverId },
-      relations: ['documents'],
-    });
-  }
 
   async updateVehicle(id: string, updateVehicleDto: UpdateVehicleDto, driverId?: string): Promise<Vehicle> {
     const vehicle = await this.findOne(id);
@@ -202,14 +137,6 @@ export class VehicleService {
     };
   }
 
-  async addDocument(vehicleId: string, documentData: UploadVehicleDocumentDto): Promise<VehicleDocument> {
-    const vehicle = await this.findOne(vehicleId);
-    const document = this.vehicleDocumentRepository.create({
-      ...documentData,
-      vehicleId: vehicle.id,
-    });
-    return await this.vehicleDocumentRepository.save(document);
-  }
 
   async assignToDriver(vehicleId: string, assignVehicleDto: AssignVehicleDto): Promise<Vehicle> {
     const vehicle = await this.findOne(vehicleId);
