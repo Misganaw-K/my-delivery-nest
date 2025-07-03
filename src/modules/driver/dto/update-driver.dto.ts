@@ -62,4 +62,9 @@ export class UpdateDriverDto {
   @IsPhoneNumber()
   @ApiPropertyOptional()
   emergencyContactPhoneNumber?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  @ApiPropertyOptional()
+  isOnline?: boolean;
 } 

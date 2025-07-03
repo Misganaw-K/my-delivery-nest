@@ -48,6 +48,14 @@ export class VehicleService {
       }
     }
 
+    // Check for unique license plate
+    const existingByPlate = await this.vehicleRepository.findOne({
+      where: { licensePlate: createVehicleDto.licensePlate },
+    });
+    if (existingByPlate) {
+      throw new BadRequestException('Vehicle with this license plate already exists');
+    }
+
     const vehicle = this.vehicleRepository.create({
       make: createVehicleDto.brand,
       model: createVehicleDto.model,

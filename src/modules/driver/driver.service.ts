@@ -75,13 +75,15 @@ export class DriverService {
   }
 
   async createDriver(createDriverDto: CreateDriverDto): Promise<Driver> {
-    // Check if email already exists
+    // Check if email or phone number already exists
     const existingUser = await this.userRepository.findOne({
       where: { email: createDriverDto.email },
     });
-
-    if (existingUser) {
-      throw new BadRequestException('Email already exists');
+    const existingDriverByPhone = await this.driverRepository.findOne({
+      where: { phoneNumber: createDriverDto.phoneNumber },
+    });
+    if (existingUser || existingDriverByPhone) {
+      throw new BadRequestException('User already exists');
     }
 
     // Create user account
@@ -127,7 +129,6 @@ export class DriverService {
     }
 
     Object.assign(driver, {
-   
       fullName: updateDriverDto.fullName,
       phoneNumber: updateDriverDto.phoneNumber,
       dateOfBirth: updateDriverDto.dateOfBirth ? new Date(updateDriverDto.dateOfBirth) : undefined,
@@ -138,7 +139,7 @@ export class DriverService {
       isActive: updateDriverDto.isActive,
       emergencyContactName: updateDriverDto.emergencyContactName,
       emergencyContactPhoneNumber: updateDriverDto.emergencyContactPhoneNumber,
-     
+      ...(typeof (updateDriverDto as any).isOnline !== 'undefined' && { isOnline: (updateDriverDto as any).isOnline }),
     });
 
     return await this.driverRepository.save(driver);

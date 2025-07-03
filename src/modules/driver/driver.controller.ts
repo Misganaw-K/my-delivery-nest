@@ -11,12 +11,8 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
 import { AuthGuard } from '@nestjs/passport';
-import { UpdateOnlineStatusDto, UpdateAvailabilityStatusDto, UpdateLocationAndAvailabilityDto, FindNearbyDriversDto } from './dto/update-driver-status.dto';
 import { OrderService } from '../order/order.service';
-import { OrderFilterDto } from '../order/dto/order-filter.dto';
-import { OrderStatus } from '../../common/enums/order-status.enum';
-import { DeliveryType } from '../../common/enums/delivery-type.enum';
-import { TripType } from '../../common/enums/trip-type.enum';
+
 
 @ApiTags('Driver Management')
 @Controller('drivers')
@@ -181,4 +177,22 @@ export class DriverController {
     return this.driverService.rejectDriver(id);
   }
 
+  @Patch('online-status')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: "Toggle driver's online/offline status (no body required)" })
+  @ApiResponse({ status: 200, description: 'Driver online status toggled.' })
+  async updateOnlineStatus(@Request() req) {
+    // Debug log to help diagnose driver lookup issues
+    //console.log('req.user:', req.user);
+    if (req.user.role !== UserRole.DRIVER) {
+      throw new ForbiddenException('Only drivers can toggle their online status');
+    }
+    const driver = await this.driverService.findById(req.user.id);
+    //console.log("driver",driver)
+    if (!driver || driver.id !== req.user.id) {
+      throw new ForbiddenException('You can only toggle your own status');
+    }
+    const newStatus = !driver.isOnline;
+    return this.driverService.update(driver.id, { isOnline: newStatus });
+  }
 } 
