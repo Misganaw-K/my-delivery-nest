@@ -45,7 +45,7 @@ export class DestinationDto {
   @ApiProperty({ example: '123 Main St, City A', description: 'Address of the destination' })
   @IsString()
   @IsNotEmpty()
-  address: string;
+  address?: string;
 
   @ApiProperty({ example: 34.0522, description: 'Latitude of the destination' })
   @IsNumber()

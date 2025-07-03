@@ -99,7 +99,7 @@ export class CreateDriverInitiatedOrderDto {
   @ApiProperty({ description: 'Sender address' })
   @IsString()
   @IsNotEmpty()
-  senderAddress: string;
+  senderAddress?: string;
 
   // Receiver fields - required only when isOrderForOthers is true
   @ApiPropertyOptional({ description: 'Receiver name (required when isOrderForOthers is true)' })
