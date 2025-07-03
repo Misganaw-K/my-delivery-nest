@@ -16,6 +16,7 @@ import { OrderFilterDto } from './dto/order-filter.dto';
 import { UpdatePaymentTypeDto } from './dto/update-payment-type.dto';
 import { DriverStatus } from '../../common/enums/driver-status.enum';
 import { CreateSelfOrderDto } from './dto/create-self-order.dto';
+import { Vehicle } from '../vehicle/entities/vehicle.entity';
 
 @Injectable()
 export class OrderService {
@@ -24,6 +25,8 @@ export class OrderService {
     private readonly orderRepository: Repository<Order>,
     @InjectRepository(Delivery)
     private readonly deliveryRepository: Repository<Delivery>,
+    @InjectRepository(Vehicle)
+    private readonly vehicleRepository: Repository<Vehicle>,
     private readonly customerService: CustomerService,
     private readonly driverService: DriverService,
   ) {}
@@ -66,7 +69,6 @@ console.log("order data",createOrderDto)
         }
         // TODO: Send OTP to dest.recipientPhoneNumber with dest.itemCode
       });
-      // Do not set or include receiverName, receiverPhone, or receiverAddress for multi-destination
     } else if (createOrderDto.isOrderForOthers) {
       if (!createOrderDto.deliveryRecipient) {
         throw new BadRequestException('deliveryRecipient is required when isOrderForOthers is true.');
@@ -476,6 +478,27 @@ console.log("order data",createOrderDto)
     const driver = await this.driverService.findByUserId(driverId);
     if (!driver) {
       throw new NotFoundException('Driver not found');
+    }
+
+    // Check if driver is online
+    if (!driver.isOnline) {
+      throw new BadRequestException('Driver must be online to accept orders');
+    }
+
+    // Check if driver has a primary vehicle and its type matches the order's deliveryType
+    const vehicle = await this.vehicleRepository.findOne({ where: { driverId: driver.id, isPrimaryVehicle: true } });
+    if (!vehicle) {
+      throw new BadRequestException('Driver does not have a registered primary vehicle');
+    }
+    // Map deliveryType to allowed vehicle types (customize as needed)
+    const deliveryTypeToVehicleType: Record<string, string[]> = {
+      STANDARD: ['SEDAN', 'SUV', 'VAN', 'TRUCK', 'MOTORCYCLE', 'BICYCLE'],
+      EXPRESS: ['MOTORCYCLE', 'BICYCLE'],
+      SCHEDULED: ['SEDAN', 'SUV', 'VAN', 'TRUCK'],
+    };
+    const allowedVehicleTypes = deliveryTypeToVehicleType[order.deliveryType] || [];
+    if (!allowedVehicleTypes.includes(vehicle.vehicleType)) {
+      throw new BadRequestException('Driver vehicle type does not match order delivery type');
     }
 
     // Check if driver is approved
@@ -1398,5 +1421,17 @@ console.log("order data",createOrderDto)
         totalPages: Math.ceil(total / limit),
       },
     };
+  }
+
+  async pickupOrder(orderId: string, driverId: string) {
+    const order = await this.orderRepository.findOne({ where: { id: orderId }, relations: ['delivery'] });
+    if (!order) throw new NotFoundException('Order not found');
+    if (order.status !== OrderStatus.ACCEPTED) throw new BadRequestException('Order is not in accepted state');
+    if (!order.delivery || order.delivery.driverId !== driverId) throw new UnauthorizedException('Not your order');
+    order.status = OrderStatus.IN_TRANSIT;
+    await this.orderRepository.save(order);
+    order.delivery.status = DeliveryStatus.IN_TRANSIT;
+    await this.deliveryRepository.save(order.delivery);
+    return order;
   }
 }

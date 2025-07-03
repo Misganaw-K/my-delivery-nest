@@ -481,4 +481,12 @@ export class OrderController {
   ) {
     return this.orderService.createCallCenterOrder(req.user.id, createDriverInitiatedOrderDto);
   }
+
+  @Put(':id/pickup')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: 'Mark order as picked up (in transit)' })
+  @ApiResponse({ status: 200, description: 'Order is now in transit' })
+  async pickupOrder(@Request() req, @Param('id') orderId: string) {
+    return this.orderService.pickupOrder(orderId, req.user.id);
+  }
 }
