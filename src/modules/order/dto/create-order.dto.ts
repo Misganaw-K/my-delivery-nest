@@ -56,7 +56,7 @@ export class CreateOrderDto {
 
   @IsString()
   @IsNotEmpty()
-  deliveryAddress: string
+  deliveryAddress?: string
 
   @IsNumber()
   @Min(-90)
