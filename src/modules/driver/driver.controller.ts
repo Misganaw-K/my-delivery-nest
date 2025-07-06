@@ -7,6 +7,9 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { UpdateDriverDto } from './dto/update-driver.dto';
 import { CreateDriverDto } from './dto/create-driver.dto';
+import { DriverFilterDto } from './dto/driver-filter.dto';
+import { DriverStatus } from '../../common/enums/driver-status.enum';
+import { VehicleAssignmentStatus } from '../../common/enums/vehicle-assignment-status.enum';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
@@ -77,17 +80,22 @@ export class DriverController {
 
   @Get("all")
   @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Get all drivers (Admin only)' })
-  @ApiResponse({ status: 200, description: 'Return all drivers.' })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
-  async findAll(
-    @Query('page') page: string = '1',
-    @Query('limit') limit: string = '10'
-  ) {
-    const pageNum = parseInt(page, 10) || 1;
-    const limitNum = parseInt(limit, 10) || 10;
-    return this.driverService.findAll(pageNum, limitNum);
+  @ApiOperation({ summary: 'Get all drivers with advanced filtering and pagination (Admin only)' })
+  @ApiResponse({ status: 200, description: 'Return all drivers with filters applied.' })
+  @ApiQuery({ name: 'status', enum: DriverStatus, required: false, description: 'Filter by driver approval status' })
+  @ApiQuery({ name: 'vehicleAssignmentStatus', enum: VehicleAssignmentStatus, required: false, description: 'Filter by vehicle assignment status' })
+  @ApiQuery({ name: 'location', type: String, required: false, description: 'Filter by location (city/area)' })
+  @ApiQuery({ name: 'rating', type: Number, required: false, description: 'Filter by specific rating (0-5)', example: 4.5 })
+  @ApiQuery({ name: 'isOnline', type: Boolean, required: false, description: 'Filter by online status' })
+  @ApiQuery({ name: 'isAvailable', type: Boolean, required: false, description: 'Filter by availability status' })
+  @ApiQuery({ name: 'isActive', type: Boolean, required: false, description: 'Filter by active status' })
+  @ApiQuery({ name: 'search', type: String, required: false, description: 'Search by driver name or phone number' })
+  @ApiQuery({ name: 'sortBy', type: String, required: false, description: 'Sort by field', example: 'averageRating' })
+  @ApiQuery({ name: 'sortOrder', enum: ['ASC', 'DESC'], required: false, description: 'Sort order' })
+  @ApiQuery({ name: 'page', type: Number, required: false, description: 'Page number', example: 1 })
+  @ApiQuery({ name: 'limit', type: Number, required: false, description: 'Number of items per page', example: 10 })
+  async findAll(@Query() filterDto: DriverFilterDto) {
+    return this.driverService.findAllWithFilters(filterDto);
   }
 
   @Get(':id')

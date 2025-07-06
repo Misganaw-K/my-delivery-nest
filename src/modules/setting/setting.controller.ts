@@ -10,13 +10,13 @@ import { UserRole } from '../../common/enums/user-role.enum';
 import { PaginationDto } from '../../common/dto/pagination.dto';
 
 @ApiTags('Settings')
-@Controller('settings')
+@Controller('pricing')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class SettingController {
   constructor(private readonly settingService: SettingService) {}
 
-  @Get()
+  @Get('all')
   @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Retrieve delivery settings' })
@@ -29,7 +29,7 @@ export class SettingController {
     return { data: [settings], total: 1 };
   }
 
-  @Post()
+  @Post('add')
   @Roles(UserRole.ADMIN)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Create or update delivery settings' })

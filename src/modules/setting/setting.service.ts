@@ -14,7 +14,7 @@ export class SettingService {
   ) {}
 
   async getOrCreateSettings(): Promise<DeliverySetting> {
-    let settings = await this.deliverySettingRepository.findOne({});
+    let settings = await this.deliverySettingRepository.findOne({ where: {} });
     if (!settings) {
       settings = this.deliverySettingRepository.create({
         baseFee: 0,

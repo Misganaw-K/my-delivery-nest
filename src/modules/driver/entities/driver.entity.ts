@@ -11,6 +11,7 @@ import {
 import { User } from '../../user/entities/user.entity';
 import { Vehicle } from '../../vehicle/entities/vehicle.entity';
 import { DriverStatus } from '../../../common/enums/driver-status.enum';
+import { VehicleAssignmentStatus } from '../../../common/enums/vehicle-assignment-status.enum';
 
 @Entity('drivers')
 export class Driver {
@@ -62,6 +63,13 @@ export class Driver {
     default: DriverStatus.PENDING
   })
   approvalStatus: DriverStatus;
+
+  @Column({
+    type: 'enum',
+    enum: VehicleAssignmentStatus,
+    default: VehicleAssignmentStatus.PENDING
+  })
+  vehicleAssignmentStatus: VehicleAssignmentStatus;
 
   // Driver availability and online status
   @Column({ default: false })

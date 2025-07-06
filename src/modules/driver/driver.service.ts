@@ -7,8 +7,10 @@ import { User } from '../user/entities/user.entity';
 import { Vehicle } from '../vehicle/entities/vehicle.entity';
 import { CreateDriverDto } from './dto/create-driver.dto';
 import { UpdateDriverDto } from './dto/update-driver.dto';
+import { DriverFilterDto } from './dto/driver-filter.dto';
 import { UserRole } from '../../common/enums/user-role.enum';
 import { DriverStatus } from '../../common/enums/driver-status.enum';
+import { VehicleAssignmentStatus } from '../../common/enums/vehicle-assignment-status.enum';
 import { VehicleStatus } from '../../common/enums/vehicle-status.enum';
 import { DeliveryStatus } from '../../common/enums/delivery-status.enum';
 import * as bcrypt from 'bcrypt';
@@ -43,7 +45,87 @@ export class DriverService {
     };
   }
 
- 
+  async findAllWithFilters(filterDto: DriverFilterDto) {
+    const {
+      status,
+      vehicleAssignmentStatus,
+      location,
+      rating,
+      isOnline,
+      isAvailable,
+      isActive,
+      search,
+      page = 1,
+      limit = 10,
+      sortBy = 'createdAt',
+      sortOrder = 'DESC'
+    } = filterDto;
+
+    const query = this.driverRepository
+      .createQueryBuilder('driver')
+      .leftJoinAndSelect('driver.vehicles', 'vehicles')
+      .leftJoinAndSelect('driver.user', 'user');
+
+    // Filter by driver status
+    if (status) {
+      query.andWhere('driver.approvalStatus = :status', { status });
+    }
+
+    // Filter by vehicle assignment status
+    if (vehicleAssignmentStatus) {
+      query.andWhere('driver.vehicleAssignmentStatus = :vehicleAssignmentStatus', { vehicleAssignmentStatus });
+    }
+
+    // Filter by location (address)
+    if (location) {
+      query.andWhere('driver.address ILIKE :location', { location: `%${location}%` });
+    }
+
+    // Filter by specific rating
+    if (rating !== undefined) {
+      query.andWhere('driver.averageRating = :rating', { rating });
+    }
+
+    // Filter by online status
+    if (isOnline !== undefined) {
+      query.andWhere('driver.isOnline = :isOnline', { isOnline });
+    }
+
+    // Filter by availability status
+    if (isAvailable !== undefined) {
+      query.andWhere('driver.isAvailable = :isAvailable', { isAvailable });
+    }
+
+    // Filter by active status
+    if (isActive !== undefined) {
+      query.andWhere('driver.isActive = :isActive', { isActive });
+    }
+
+    // Search by name or phone number
+    if (search) {
+      query.andWhere(
+        '(driver.fullName ILIKE :search OR driver.phoneNumber ILIKE :search)',
+        { search: `%${search}%` }
+      );
+    }
+
+    // Apply sorting
+    query.orderBy(`driver.${sortBy}`, sortOrder);
+
+    // Apply pagination
+    query.skip((page - 1) * limit).take(limit);
+
+    const [drivers, total] = await query.getManyAndCount();
+
+    return {
+      drivers,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
+
   async findByPhone(phoneNumber: string) {
     return this.driverRepository.findOne({ where: { phoneNumber } });
   }
@@ -205,7 +287,6 @@ export class DriverService {
     return await this.driverRepository.save(driver);
   }
 
-
   async getVehicles(id: string): Promise<Vehicle[]> {
     const driver = await this.findById(id);
     return await this.vehicleRepository.find({
@@ -229,6 +310,7 @@ export class DriverService {
 
     await this.vehicleRepository.update(vehicle.id, { status: VehicleStatus.APPROVED });
     driver.approvalStatus = DriverStatus.APPROVED;
+    driver.vehicleAssignmentStatus = VehicleAssignmentStatus.ASSIGNED;
     driver.isPhoneVerified = true; // Set phone verification to true when approved
     
     return await this.driverRepository.save(driver);
