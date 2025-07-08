@@ -74,6 +74,22 @@ export class DeliveryController {
     return this.deliveryService.updateDeliveryStatus(deliveryId, req.user.id, status);
   }
 
+  @Put(':id/start')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: 'Start delivery (sends OTP to sender/receiver)' })
+  @ApiResponse({ status: 200, description: 'Delivery started, OTP sent' })
+  async startDelivery(@Param('id') deliveryId: string, @Request() req, @Body() body: { destinationIndex?: number }) {
+    return this.deliveryService.startDelivery(deliveryId, req.user.id, body.destinationIndex);
+  }
+
+  @Post(':id/complete')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: 'Complete delivery (requires OTP)' })
+  @ApiResponse({ status: 200, description: 'Delivery completed after OTP verification' })
+  async completeDelivery(@Param('id') deliveryId: string, @Request() req, @Body() body: { otp: string, destinationIndex?: number }) {
+    return this.deliveryService.completeDeliveryWithOtp(deliveryId, body.otp, req.user.id, body.destinationIndex);
+  }
+
   @Get("my-deliveries")
   @Roles(UserRole.DRIVER)
   @ApiOperation({ summary: "Get driver deliveries" })
@@ -111,5 +127,13 @@ export class DeliveryController {
     @Query('limit') limit = 10,
   ) {
     return this.deliveryService.getDriverDeliveries(req.user.id, page, limit);
+  }
+
+  @Get(':id/driver-location')
+  @Roles(UserRole.CUSTOMER)
+  @ApiOperation({ summary: 'Get current driver location for a delivery (for customer tracking)' })
+  @ApiResponse({ status: 200, description: 'Current driver location returned' })
+  async getDriverLocation(@Param('id') deliveryId: string) {
+    return this.deliveryService.getDriverLocationForDelivery(deliveryId);
   }
 }

@@ -9,7 +9,7 @@ import {
   JoinColumn,
 } from "typeorm"
 import { Driver } from "../../driver/entities/driver.entity"
-import { VehicleType } from "../../../common/enums/vehicle-type.enum"
+import { VehicleType } from 'src/common/enums/vehicle-type.enum';
 import { VehicleStatus } from "../../../common/enums/vehicle-status.enum"
 import { VehicleDocument } from "./vehicle-document.entity"
 
@@ -35,8 +35,8 @@ export class Vehicle {
 
   @Column({
     type: 'enum',
-    enum: VehicleType,
-    default: VehicleType.SEDAN
+    enum: VehicleType
+    
   })
   vehicleType: VehicleType
 

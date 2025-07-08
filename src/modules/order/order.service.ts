@@ -116,7 +116,7 @@ console.log("order data",createOrderDto)
       }
     }
 
-    const amount = this.calculateOrderAmount(totalDistance, createOrderDto.deliveryType);
+    const amount = this.calculateOrderAmount(totalDistance, createOrderDto.deliveryType, createOrderDto.items);
     orderBase.amount = amount;
     orderBase.finalAmount = amount;
     orderBase.estimatedDistance = totalDistance;
@@ -649,12 +649,28 @@ console.log("order data",createOrderDto)
     return deg * (Math.PI / 180);
   }
 
-  private calculateOrderAmount(distance: number, deliveryType: DeliveryType = DeliveryType.STANDARD): number {
+  private calculateOrderAmount(distance: number, deliveryType: DeliveryType = DeliveryType.STANDARD, items?: any[]): number {
     const baseRate = 5; // Base rate in currency units
     const perKmRate = 2; // Rate per kilometer
-    
-    let amount = baseRate + (distance * perKmRate);
-    
+    const perKgRate = 3; // Rate per kilogram
+
+    // Calculate total weight in kg
+    let totalWeightKg = 0;
+    if (items && Array.isArray(items)) {
+      for (const item of items) {
+        let weight = item.weight || item.itemSizeValue || 0;
+        let unit = item.weightUnit || item.itemSizeUnit || 'kg';
+        // Convert to kg if needed
+        if (unit === 'g') weight = weight / 1000;
+        else if (unit === 'lb') weight = weight * 0.453592;
+        else if (unit === 'oz') weight = weight * 0.0283495;
+        // else assume kg
+        totalWeightKg += weight;
+      }
+    }
+
+    let amount = baseRate + (distance * perKmRate) + (totalWeightKg * perKgRate);
+
     // Apply multiplier based on delivery type
     switch (deliveryType) {
       case DeliveryType.EXPRESS:
@@ -666,7 +682,7 @@ console.log("order data",createOrderDto)
       default:
         break;
     }
-    
+
     return Math.round(amount * 100) / 100; // Round to 2 decimal places
   }
 
@@ -1037,9 +1053,13 @@ console.log("order data",createOrderDto)
     dto.distance = totalDistance;
 
     // Price calculation settings (could be loaded from DB/config in future)
-    const BASE_RATE = 50; // base price in your currency
-    const PER_KM_RATE = 10; // price per kilometer
-    let amount = BASE_RATE + (totalDistance * PER_KM_RATE);
+    let itemsForPricing = undefined;
+    if ('items' in dto && dto.items) {
+      itemsForPricing = dto.items;
+    } else if (dto.itemSize && dto.itemSizeUnit) {
+      itemsForPricing = [{ weight: dto.itemSize, weightUnit: dto.itemSizeUnit }];
+    }
+    const amount = this.calculateOrderAmount(totalDistance, dto.deliveryType, itemsForPricing);
 
     // Discount logic
     let discount = 0;

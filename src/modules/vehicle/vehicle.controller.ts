@@ -1,21 +1,17 @@
 import { Controller, Get, Post, Put, Body, Param, Query, UseGuards, Request, Inject, BadRequestException, UseInterceptors, UploadedFiles } from "@nestjs/common"
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth, ApiQuery } from "@nestjs/swagger"
 import { FileFieldsInterceptor } from '@nestjs/platform-express'
-import { AuthGuard } from '@nestjs/passport'
 import { diskStorage } from 'multer'
 import { extname } from 'path'
 
 import { VehicleService } from "./vehicle.service"
 import { CreateVehicleDto } from "./dto/create-vehicle.dto"
-import { AdminCreateVehicleDto } from "./dto/admin-create-vehicle.dto"
 import { UpdateVehicleDto } from "./dto/update-vehicle.dto"
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard"
 import { RolesGuard } from "../../common/guards/roles.guard"
 import { Roles } from "../../common/decorators/roles.decorator"
 import { UserRole } from "../../common/enums/user-role.enum"
 import { VehicleStatus } from "../../common/enums/vehicle-status.enum"
-import { AssignVehicleDto } from './dto/assign-vehicle.dto'
-import { UploadVehicleDocumentDto } from './dto/upload-vehicle-document.dto'
 import { DriverService } from "../driver/driver.service"
 
 @ApiTags("Vehicles")
@@ -110,15 +106,7 @@ export class VehicleController {
     return this.vehicleService.updateVehicle(id, updateVehicleDto, req.user.id)
   }
 
-  @Get('driver/:id')
-  @Roles(UserRole.ADMIN)
-  @ApiOperation({ summary: 'Get driver by ID (Admin only)' })
-  @ApiResponse({ status: 200, description: 'Driver retrieved successfully' })
-  async getDriverById(@Param('id') id: string) {
-    return this.driverService.findById(id);
-  }
-
-  @Get("all")
+  @Get("all-vehicles")
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: "Get all vehicles (Admin only)" })
   @ApiResponse({ status: 200, description: "Vehicles retrieved successfully" })

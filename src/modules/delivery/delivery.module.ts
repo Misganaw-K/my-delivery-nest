@@ -8,11 +8,14 @@ import { Order } from "../order/entities/order.entity"
 import { User } from "../user/entities/user.entity"
 import { Driver } from "../driver/entities/driver.entity"
 import { DriverModule } from '../driver/driver.module'
+import { DeliveryOtp } from './entities/delivery-otp.entity';
+import { NotificationModule } from '../notification/notification.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Delivery, Order, User, Driver]),
+    TypeOrmModule.forFeature([Delivery, Order, User, Driver, DeliveryOtp]),
     DriverModule,
+    NotificationModule,
   ],
   controllers: [DeliveryController],
   providers: [DeliveryService],

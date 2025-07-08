@@ -93,4 +93,14 @@ export class NotificationService {
 
     return this.sendPushNotification(fcmToken, notification)
   }
+
+  async sendSms(phone: string, message: string, otp?: string) {
+    // Mock: If OTP is not provided, generate one
+    if (!otp) {
+      otp = Math.floor(100000 + Math.random() * 900000).toString();
+    }
+    console.log(`📱 SMS to ${phone}: ${message} (OTP: ${otp})`);
+    // For testing, return the OTP
+    return otp;
+  }
 }

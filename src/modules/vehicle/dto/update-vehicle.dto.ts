@@ -1,6 +1,6 @@
 import { IsString, IsNumber, IsEnum, IsOptional } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
-import { VehicleType } from '../../../common/enums/vehicle-type.enum';
+import { VehicleType } from 'src/common/enums/vehicle-type.enum';
 
 export class UpdateVehicleDto {
   @ApiProperty({ enum: VehicleType, required: false })

@@ -12,6 +12,7 @@ import { UserRole } from "../../common/enums/user-role.enum"
 import { AssignVehicleDto } from './dto/assign-vehicle.dto'
 import { VehicleDocument } from './entities/vehicle-document.entity'
 import { UploadVehicleDocumentDto } from './dto/upload-vehicle-document.dto'
+import { VehicleType } from 'src/common/enums/vehicle-type.enum';
 
 @Injectable()
 export class VehicleService {
@@ -28,8 +29,10 @@ export class VehicleService {
 
 
   async createVehicle(createVehicleDto: CreateVehicleDto, driverId?: string, isAdminRegistration: boolean = false): Promise<Vehicle> {
+    if (Array.isArray(createVehicleDto)) {
+      throw new BadRequestException('Bulk vehicle creation is not supported here.');
+    }
     if (driverId) {
-      // Verify driver exists and has driver role
       const driver = await this.userRepository.findOne({
         where: { id: driverId, role: UserRole.DRIVER },
       });
@@ -38,7 +41,6 @@ export class VehicleService {
         throw new NotFoundException("Driver not found");
       }
 
-      // Check if driver already has a vehicle
       const existingVehicle = await this.vehicleRepository.findOne({
         where: { driverId },
       });
@@ -62,7 +64,7 @@ export class VehicleService {
       year: createVehicleDto.year,
       licensePlate: createVehicleDto.licensePlate,
       color: createVehicleDto.color,
-      vehicleType: createVehicleDto.vehicleType,
+      vehicleType: createVehicleDto.vehicleType as VehicleType,
       driverId,
       status: isAdminRegistration ? VehicleStatus.APPROVED : VehicleStatus.PENDING,
     });

@@ -1,8 +1,8 @@
 export enum VehicleType {
-  SEDAN = 'SEDAN',
-  SUV = 'SUV',
-  VAN = 'VAN',
-  TRUCK = 'TRUCK',
   MOTORCYCLE = 'MOTORCYCLE',
   BICYCLE = 'BICYCLE',
+  // CAR = 'CAR',
+  // VAN = 'VAN',
+  // TRUCK = 'TRUCK',
+  // ...other types can be added back if needed
 } 

@@ -17,7 +17,6 @@ export class HttpExceptionFilter implements ExceptionFilter {
       message: exception.message || null,
     }
 
-    // Log error for debugging
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       console.error("Internal Server Error:", {
         ...errorResponse,
