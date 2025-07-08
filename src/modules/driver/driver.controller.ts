@@ -203,4 +203,38 @@ export class DriverController {
     const newStatus = !driver.isOnline;
     return this.driverService.update(driver.id, { isOnline: newStatus });
   }
+
+  @Get('balance')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: "Get driver's current balance" })
+  @ApiResponse({ status: 200, description: 'Current driver balance returned.' })
+  async getBalance(@Request() req) {
+    if (req.user.role !== UserRole.DRIVER) {
+      throw new ForbiddenException('Only drivers can check their balance');
+    }
+    return { balance: await this.driverService.getDriverBalance(req.user.id) };
+  }
+
+  @Post('topup')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: "Top up driver's balance" })
+  @ApiResponse({ status: 200, description: 'Driver balance topped up.' })
+  async topUpBalance(@Request() req, @Body('amount') amount: number) {
+    if (req.user.role !== UserRole.DRIVER) {
+      throw new ForbiddenException('Only drivers can top up their balance');
+    }
+    const driver = await this.driverService.topUpDriverBalance(req.user.id, amount);
+    return { balance: driver.balance };
+  }
+
+  @Get('earnings')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: "Get driver's earnings and stats" })
+  @ApiResponse({ status: 200, description: 'Driver earnings and stats returned.' })
+  async getEarnings(@Request() req) {
+    if (req.user.role !== UserRole.DRIVER) {
+      throw new ForbiddenException('Only drivers can check their earnings');
+    }
+    return await this.driverService.getDriverStats(req.user.id);
+  }
 } 

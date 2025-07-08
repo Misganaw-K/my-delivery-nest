@@ -58,4 +58,8 @@ export class CreateDriverDto {
   @ApiProperty()
   @IsOptional()
   emergencyContactPhoneNumber?: string;
+
+  @ApiProperty({ example: 0, required: false })
+  @IsOptional()
+  balance?: number;
 }

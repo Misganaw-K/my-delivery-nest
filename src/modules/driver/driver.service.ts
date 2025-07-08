@@ -335,4 +335,18 @@ export class DriverService {
       order: { lastOnlineAt: 'DESC' },
     });
   }
+
+  async getDriverBalance(driverId: string): Promise<number> {
+    const driver = await this.findById(driverId);
+    return Number(driver.balance);
+  }
+
+  async topUpDriverBalance(driverId: string, amount: number): Promise<Driver> {
+    if (amount <= 0) {
+      throw new BadRequestException('Top-up amount must be positive');
+    }
+    const driver = await this.findById(driverId);
+    driver.balance = Number(driver.balance) + amount;
+    return await this.driverRepository.save(driver);
+  }
 } 

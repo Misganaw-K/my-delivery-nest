@@ -67,4 +67,8 @@ export class UpdateDriverDto {
   @IsBoolean()
   @ApiPropertyOptional()
   isOnline?: boolean;
+
+  @IsOptional()
+  @ApiPropertyOptional()
+  balance?: number;
 } 

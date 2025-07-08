@@ -91,6 +91,9 @@ export class Driver {
   @Column({ type: 'int', default: 0 })
   totalRatings: number;
 
+  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  balance: number;
+
   @CreateDateColumn()
   createdAt: Date;
 
