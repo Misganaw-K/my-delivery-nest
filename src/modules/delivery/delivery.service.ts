@@ -58,6 +58,19 @@ export class DeliveryService {
       };
     }
 
+    // Validate driver coordinates
+    if (
+      driver.latitude == null || driver.longitude == null ||
+      isNaN(Number(driver.latitude)) || isNaN(Number(driver.longitude))
+    ) {
+      console.warn('Driver location is missing or invalid:', driver.latitude, driver.longitude);
+      return {
+        orders: [],
+        pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
+        reason: 'Driver location not available or invalid',
+      };
+    }
+
     // Fetch available orders and log
     const availableOrders = await this.orderRepository
       .createQueryBuilder("order")
@@ -68,38 +81,59 @@ export class DeliveryService {
       .orderBy("order.createdAt", "DESC")
       .getMany();
 
-    //console.log("Available orders from DB:", availableOrders);
 
-    // Commented out distance calculation and filtering for now
-    // const ordersWithDistance = availableOrders.map(order => {
-    //   const distance = this.calculateDistance(
-    //     Number(driver.latitude),
-    //     Number(driver.longitude),
-    //     Number(order.pickupLatitude),
-    //     Number(order.pickupLongitude)
-    //   );
-    //   return { ...order, distance };
-    // });
+    const ordersWithDistance = availableOrders.map(order => {
+      const pickupLat = Number(order.pickupLatitude);
+      const pickupLng = Number(order.pickupLongitude);
+      if (
+        order.pickupLatitude == null || order.pickupLongitude == null ||
+        isNaN(pickupLat) || isNaN(pickupLng)
+      ) {
+       // console.warn('Order pickup location is missing or invalid:', order.id, order.pickupLatitude, order.pickupLongitude);
+        return { ...order, distance: NaN };
+      }
+      const distance = this.calculateDistance(
+        Number(driver.latitude),
+        Number(driver.longitude),
+        pickupLat,
+        pickupLng
+      );
+      return { ...order, distance };
+    });
 
-    // const nearbyOrders = ordersWithDistance
-    //   .filter(order => typeof order.distance === 'number' && !isNaN(order.distance) && order.distance <= radius)
-    //   .sort((a, b) => a.distance - b.distance);
+    ordersWithDistance.forEach(order => {
+      console.log('Order', order.id, 'distance type:', typeof order.distance, 'value:', order.distance);
+    });
 
-    // For now, just paginate all available orders
-    const total = availableOrders.length;
+    // Log the value and type of radius
+    console.log('Radius value and type:', radius, typeof radius);
+    const r = Number(radius);
+    const effectiveRadius = isNaN(r) || r <= 0 ? 50 : r;
+
+    // Robust filter: always use Number for comparison
+    const nearbyOrders = ordersWithDistance
+      .filter(order => Number(order.distance) <= effectiveRadius)
+      .sort((a, b) => Number(a.distance) - Number(b.distance));
+
+    // Pagination
+    const total = nearbyOrders.length;
     const start = (page - 1) * limit;
     const end = start + limit;
-    const paginatedOrders = availableOrders.slice(start, end);
+    const paginatedOrders = nearbyOrders.slice(start, end);
 
     return {
-      orders: paginatedOrders,
+      orders: paginatedOrders.map(({ distance, ...order }) => ({
+        ...order,
+        distance: Number(distance?.toFixed(2)),
+        estimatedDuration: Math.round(distance * 3),
+      })),
       pagination: {
         total,
         page,
         limit,
         totalPages: Math.ceil(total / limit),
       },
-      reason: total === 0 ? "No available orders" : undefined
+      reason: total === 0 ? "No available orders nearby" : undefined
     };
   }
 
