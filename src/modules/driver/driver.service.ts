@@ -227,6 +227,15 @@ export class DriverService {
     return await this.driverRepository.save(driver);
   }
 
+  async updateLocation(driverId: string, latitude: number, longitude: number): Promise<Driver> {
+    const driver = await this.findById(driverId);
+    console.log("driver",driver)
+    driver.latitude = latitude;
+    driver.longitude = longitude;
+    driver.lastLocationUpdate = new Date();
+    return this.driverRepository.save(driver);
+  }
+
   async getDeliveryHistory(id: string, page: number = 1, limit: number = 10) {
     const driver = await this.findById(id);
     

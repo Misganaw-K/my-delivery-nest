@@ -15,6 +15,7 @@ import { diskStorage } from 'multer';
 import { extname } from 'path';
 import { AuthGuard } from '@nestjs/passport';
 import { OrderService } from '../order/order.service';
+import { UpdateLocationDto } from './dto/update-location.dto';
 
 
 @ApiTags('Driver Management')
@@ -123,6 +124,19 @@ export class DriverController {
       throw new ForbiddenException("You can only fetch your own profile");
     }
     return this.driverService.findById(id);
+  }
+
+  @Put('location')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: "Update driver's current location (self only)" })
+  @ApiResponse({ status: 200, description: 'Driver location updated.' })
+  async updateLocation(@Body() body: UpdateLocationDto, @Request() req) {
+    console.log('updateLocation req.user:', req.user);
+    if (req.user.role !== UserRole.DRIVER) {
+      throw new ForbiddenException('Only drivers can update their own location');
+    }
+    await this.driverService.updateLocation(req.user.id, body.latitude, body.longitude);
+    return { success: true };
   }
 
   @Put(':id')
@@ -234,14 +248,5 @@ export class DriverController {
     }
     const driver = await this.driverService.topUpDriverBalance(req.user.id, amount);
     return { balance: driver.balance };
-  }
-
-  @Get('available')
-  @Roles(UserRole.ADMIN, UserRole.CUSTOMER)
-  @ApiOperation({ summary: 'Get available drivers (online, available, no active delivery)' })
-  @ApiResponse({ status: 200, description: 'List of available drivers.' })
-  async getAvailableDrivers(@Request() req) {
-    console.log("requ",req.user)
-    return this.driverService.getAvailableDrivers(req.user);
   }
 } 

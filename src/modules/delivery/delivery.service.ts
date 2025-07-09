@@ -29,8 +29,36 @@ export class DeliveryService {
     private readonly notificationService: NotificationService,
   ) {}
 
-  async getAvailableOrders(driverId: string, latitude: number, longitude: number, radius = 10, page = 1, limit = 10) {
-    // Get orders that are new (PENDING) or confirmed but not yet assigned to a driver
+  async getAvailableOrders(
+    driverId: string,
+    latitude: number,
+    longitude: number,
+    radius = 50,
+    page = 1,
+    limit = 10
+  ) {
+    // Fetch driver and log
+    const driver = await this.driverRepository.findOne({ where: { id: driverId, isActive: true } });
+    console.log("Fetched driver:", driver);
+
+    if (!driver) {
+      console.log("No driver found or driver is not active");
+      return {
+        orders: [],
+        pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
+        reason: "Driver not found or not active"
+      };
+    }
+    if (!driver.isOnline) {
+      console.log("Driver is not online");
+      return {
+        orders: [],
+        pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
+        reason: "Driver is not online"
+      };
+    }
+
+    // Fetch available orders and log
     const availableOrders = await this.orderRepository
       .createQueryBuilder("order")
       .leftJoinAndSelect("order.customer", "customer")
@@ -40,20 +68,28 @@ export class DeliveryService {
       .orderBy("order.createdAt", "DESC")
       .getMany();
 
- 
+    console.log("Available orders from DB:", availableOrders);
+
+    // Calculate distance and log
     const ordersWithDistance = availableOrders.map(order => {
       const distance = this.calculateDistance(
         latitude,
         longitude,
-        order.pickupLatitude,
-        order.pickupLongitude
+        Number(order.pickupLatitude),
+        Number(order.pickupLongitude)
+      );
+      console.log(
+        `Order ${order.id} pickup: (${order.pickupLatitude}, ${order.pickupLongitude}), driver: (${latitude}, ${longitude}), distance: ${distance}`
       );
       return { ...order, distance };
     });
 
+    // Filter by radius and log
     const nearbyOrders = ordersWithDistance
-      .filter((order) => order.distance <= radius)
-      .sort((a, b) => a.distance - b.distance); 
+      .filter(order => order.distance <= radius)
+      .sort((a, b) => a.distance - b.distance);
+
+    console.log("Nearby orders after distance filter:", nearbyOrders);
 
     // Pagination
     const total = nearbyOrders.length;
@@ -73,6 +109,7 @@ export class DeliveryService {
         limit,
         totalPages: Math.ceil(total / limit),
       },
+      reason: total === 0 ? "No available orders nearby" : undefined
     };
   }
 

@@ -30,10 +30,10 @@ export class Driver {
   @Column({ type: 'date' })
   dateOfBirth?: Date;
 
-  @Column({ nullable: true })
+  @Column({ type: 'double precision', nullable: true })
   latitude?: number;
 
-  @Column({ nullable: true })
+  @Column({ type: 'double precision', nullable: true })
   longitude?: number;
 
   @Column({ nullable: true })
