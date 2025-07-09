@@ -1,18 +1,14 @@
 import { Injectable, NotFoundException, BadRequestException } from "@nestjs/common"
 import { InjectRepository } from "@nestjs/typeorm"
 import { Repository, MoreThan } from "typeorm"
-import { In } from "typeorm"
-
 import { Delivery } from "./entities/delivery.entity"
 import { Order } from "../order/entities/order.entity"
 import { User } from "../user/entities/user.entity"
 import { OrderStatus } from "../../common/enums/order-status.enum"
-import { UserRole } from "../../common/enums/user-role.enum"
 import { DriverService } from "../driver/driver.service"
 import { Driver } from "../driver/entities/driver.entity"
 import { DeliveryStatus } from "../../common/enums/delivery-status.enum"
 import { CreateDeliveryDto } from "./dto/create-delivery.dto"
-import { UpdateDeliveryDto } from "./dto/update-delivery.dto"
 import { DeliveryOtp } from './entities/delivery-otp.entity';
 import { NotificationService } from '../notification/notification.service';
 import { VehicleStatus } from "../../common/enums/vehicle-status.enum";
@@ -26,7 +22,6 @@ export class DeliveryService {
     private readonly orderRepository: Repository<Order>,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
-    private readonly driverService: DriverService,
     @InjectRepository(Driver)
     private readonly driverRepository: Repository<Driver>,
     @InjectRepository(DeliveryOtp)
@@ -34,7 +29,7 @@ export class DeliveryService {
     private readonly notificationService: NotificationService,
   ) {}
 
-  async getAvailableOrders(driverId: string, latitude: number, longitude: number, radius = 10) {
+  async getAvailableOrders(driverId: string, latitude: number, longitude: number, radius = 10, page = 1, limit = 10) {
     // Get orders that are new (PENDING) or confirmed but not yet assigned to a driver
     const availableOrders = await this.orderRepository
       .createQueryBuilder("order")
@@ -45,9 +40,7 @@ export class DeliveryService {
       .orderBy("order.createdAt", "DESC")
       .getMany();
 
-    console.log(`Found ${availableOrders.length} orders before distance filtering`);
-
-    // Calculate distance and add it to each order
+ 
     const ordersWithDistance = availableOrders.map(order => {
       const distance = this.calculateDistance(
         latitude,
@@ -58,19 +51,29 @@ export class DeliveryService {
       return { ...order, distance };
     });
 
-    // Filter orders by distance
     const nearbyOrders = ordersWithDistance
       .filter((order) => order.distance <= radius)
-      .sort((a, b) => a.distance - b.distance); // Sort by nearest first
+      .sort((a, b) => a.distance - b.distance); 
 
-    console.log(`Found ${nearbyOrders.length} orders within ${radius}km radius`);
+    // Pagination
+    const total = nearbyOrders.length;
+    const start = (page - 1) * limit;
+    const end = start + limit;
+    const paginatedOrders = nearbyOrders.slice(start, end);
 
-    // Transform the response to include distance
-    return nearbyOrders.map(({ distance, ...order }) => ({
-      ...order,
-      distance: Number(distance.toFixed(2)), // Round to 2 decimal places
-      estimatedDuration: Math.round(distance * 3), // Rough estimate: 3 minutes per km
-    }));
+    return {
+      orders: paginatedOrders.map(({ distance, ...order }) => ({
+        ...order,
+        distance: Number(distance.toFixed(2)),
+        estimatedDuration: Math.round(distance * 3),
+      })),
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
   }
 
   async acceptOrder(orderId: string, driverId: string): Promise<Delivery> {
@@ -78,7 +81,7 @@ export class DeliveryService {
     const order = await this.orderRepository.findOne({
       where: { 
         id: orderId, 
-        status: OrderStatus.PENDING // Only allow PENDING orders
+        status: OrderStatus.PENDING
       },
       relations: ["delivery"],
     });
@@ -91,17 +94,26 @@ export class DeliveryService {
       throw new BadRequestException("Order already assigned to another driver");
     }
 
-    // Fetch the Driver entity directly
+    // Find driver by userId (logged-in user) and include vehicles
     const driver = await this.driverRepository.findOne({
-      where: { userId: driverId, isActive: true },
+      where: { id: driverId, isActive: true },
       relations: ["vehicles"],
     });
-
     if (!driver || !driver.isOnline) {
       throw new BadRequestException("Driver must be online to accept orders");
     }
 
-    // Map DeliveryType to VehicleType
+    // Check if driver already has an active (not completed) delivery
+    const activeDelivery = await this.deliveryRepository.findOne({
+      where: {
+        driverId: driver.id,
+        isCompleted: false,
+      },
+    });
+    if (activeDelivery) {
+      throw new BadRequestException('You must complete your current delivery before accepting a new order.');
+    }
+
     const deliveryTypeToVehicleType = {
       BICYCLE: 'BICYCLE',
       MOTORCYCLE: 'MOTORCYCLE',
@@ -117,10 +129,9 @@ export class DeliveryService {
       throw new BadRequestException("Driver does not have an approved vehicle of the required type for this order");
     }
 
-    // Create delivery record
     const delivery = this.deliveryRepository.create({
       orderId,
-      driverId,
+      driverId: driver.id,
       status: DeliveryStatus.ACCEPTED,
       acceptedAt: new Date(),
       pickupLatitude: order.pickupLatitude,
@@ -134,7 +145,6 @@ export class DeliveryService {
 
     await this.deliveryRepository.save(delivery);
 
-    // Update order status to ACCEPTED directly
     order.status = OrderStatus.ACCEPTED;
     await this.orderRepository.save(order);
 
@@ -259,7 +269,7 @@ export class DeliveryService {
 
     const earnings = await this.deliveryRepository
       .createQueryBuilder("delivery")
-      .select(`DATE_TRUNC('${groupBy}', delivery.deliveredAt)`, "period")
+      .select(`DATE_TRUNC('${groupBy}', delivery.dropoffTime)`, "period")
       .addSelect("SUM(delivery.driverEarnings)", "earnings")
       .addSelect("COUNT(delivery.id)", "deliveries")
       .where("delivery.driverId = :driverId", { driverId })
@@ -442,7 +452,7 @@ export class DeliveryService {
     return delivery;
   }
 
-  async startDelivery(deliveryId: string, driverId: string, destinationIndex?: number) {
+  async startDelivery(deliveryId: string, driverId: string) {
     const delivery = await this.deliveryRepository.findOne({ where: { id: deliveryId }, relations: ['order'] });
     if (!delivery) throw new NotFoundException('Delivery not found');
 
@@ -450,37 +460,65 @@ export class DeliveryService {
     delivery.pickupTime = new Date();
     await this.deliveryRepository.save(delivery);
 
-    // Generate OTP
+    // Generate 6-digit OTP
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 min expiry
-    await this.deliveryOtpRepository.save({
-      deliveryId,
-      destinationIndex,
-      otp,
-      expiresAt,
-      used: false,
-    });
-    // Get phone numbers
+
+    // Determine trip type and receiver
+    const { tripType, destinations } = delivery.order;
     const senderPhone = delivery.order.senderPhone;
     let receiverPhone;
-    if (destinationIndex !== undefined && Array.isArray(delivery.order.destinations)) {
-      receiverPhone = delivery.order.destinations[destinationIndex]?.recipientPhoneNumber;
+    let receiverName;
+    let usedDestinationIndex: number | null = null;
+
+    if (tripType === 'MULTI_DESTINATION' && Array.isArray(destinations) && destinations.length > 0) {
+      // Find first destination that is not delivered/completed
+      const pendingIdx = destinations.findIndex(dest =>
+        !['DELIVERED', 'COMPLETED'].includes((dest.deliveryStatus || dest.status || '').toUpperCase())
+      );
+      if (pendingIdx === -1) {
+        throw new BadRequestException('All destinations already completed');
+      }
+      const dest = destinations[pendingIdx];
+      receiverPhone = dest.recipientPhoneNumber;
+      receiverName = dest.recipientFullName;
+      usedDestinationIndex = pendingIdx;
+      // Save OTP with destinationIndex
+      await this.deliveryOtpRepository.save({
+        deliveryId,
+        destinationIndex: pendingIdx,
+        otp,
+        expiresAt,
+        used: false,
+      });
     } else {
-      // fallback: use senderPhone (self) or undefined
-      receiverPhone = delivery.order.senderPhone;
+      // ONE_WAY or ROUND_TRIP: use main receiver fields from order entity or fallback to sender
+      receiverPhone = (delivery.order as any).receiverPhone || delivery.order.senderPhone;
+      receiverName = (delivery.order as any).receiverName || delivery.order.senderName;
+      usedDestinationIndex = null;
+      await this.deliveryOtpRepository.save({
+        deliveryId,
+        otp,
+        expiresAt,
+        used: false,
+      });
     }
-    // Send SMS to both (mocked, returns OTP)
-    const senderOtp = await this.notificationService.sendSms(senderPhone, `Your delivery OTP is: ${otp}`, otp);
-    const receiverOtp = await this.notificationService.sendSms(receiverPhone, `Your delivery OTP is: ${otp}`, otp);
-    // Return OTPs for testing/demo
+
+    // Send SMS to both sender and receiver with the same message
+    const message = `Your OTP to start the trip is: ${otp}`;
+    await this.notificationService.sendSms(senderPhone, message, otp);
+    if (receiverPhone && receiverPhone !== senderPhone) {
+      await this.notificationService.sendSms(receiverPhone, message, otp);
+    }
+
     return {
       message: 'Delivery started, OTP sent to sender and receiver',
       senderPhone,
       receiverPhone,
       otp,
-      usage: {
-        curl: `curl -X POST http://localhost:3000/delivery/${deliveryId}/complete -H \"Authorization: Bearer <DRIVER_TOKEN>\" -H \"Content-Type: application/json\" -d '{\"otp\": " + otp + ", \"destinationIndex\": " + (destinationIndex !== undefined ? destinationIndex : 'null') + "}'`
-      }
+      tripType,
+      destinationIndex: usedDestinationIndex,
+      receiverName,
     };
   }
 
@@ -509,6 +547,15 @@ export class DeliveryService {
     await this.deliveryRepository.save(delivery);
 
     // Optionally, send SMS to sender/receiver about completion
+
+    // Return a response object
+    return {
+      message: 'Delivery completed successfully',
+      deliveryId: delivery.id,
+      orderId: delivery.order.id,
+      completedAt: delivery.dropoffTime,
+      status: delivery.status,
+    };
   }
 
   /**

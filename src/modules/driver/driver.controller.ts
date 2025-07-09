@@ -19,7 +19,7 @@ import { OrderService } from '../order/order.service';
 
 @ApiTags('Driver Management')
 @Controller('drivers')
-@UseGuards(JwtAuthGuard, RolesGuard, AuthGuard('jwt'))
+@UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class DriverController {
   constructor(
@@ -70,12 +70,26 @@ export class DriverController {
     }
   }
 
-  @Get('profile')
+  @Get('balance')
   @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: "Get driver's own profile" })
-  @ApiResponse({ status: 200, description: "Profile retrieved successfully" })
-  async getProfile(@Request() req) {
-    return this.driverService.findById(req.user.id);
+  @ApiOperation({ summary: "Get driver's current balance (self only)" })
+  @ApiResponse({ status: 200, description: 'Current driver balance returned.' })
+  async getBalance(@Request() req) {
+    if (req.user.role !== UserRole.DRIVER) {
+      throw new ForbiddenException('Only drivers can check their own balance');
+    }
+    return { balance: await this.driverService.getDriverBalance(req.user.id) };
+  }
+
+  @Get(':id/balance')
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: "Get any driver's balance (admin only)" })
+  @ApiResponse({ status: 200, description: 'Driver balance returned.' })
+  async getDriverBalanceById(@Param('id') id: string, @Request() req) {
+    if (req.user.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('Only admins can check other drivers\' balances');
+    }
+    return { balance: await this.driverService.getDriverBalance(id) };
   }
 
   @Get("all")
@@ -192,32 +206,22 @@ export class DriverController {
 
   @Patch('online-status')
   @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: "Toggle driver's online/offline status (no body required)" })
-  @ApiResponse({ status: 200, description: 'Driver online status toggled.' })
+  @ApiOperation({ summary: "Set driver online (no body required)" })
+  @ApiResponse({ status: 200, description: 'Driver online status set to true.' })
   async updateOnlineStatus(@Request() req) {
-    // Debug log to help diagnose driver lookup issues
-    //console.log('req.user:', req.user);
     if (req.user.role !== UserRole.DRIVER) {
-      throw new ForbiddenException('Only drivers can toggle their online status');
+      throw new ForbiddenException('Only drivers can set their online status');
     }
     const driver = await this.driverService.findById(req.user.id);
-    //console.log("driver",driver)
     if (!driver || driver.id !== req.user.id) {
-      throw new ForbiddenException('You can only toggle your own status');
+      throw new ForbiddenException('You can only update your own status');
     }
-    const newStatus = !driver.isOnline;
-    return this.driverService.update(driver.id, { isOnline: newStatus });
-  }
-
-  @Get('balance')
-  @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: "Get driver's current balance" })
-  @ApiResponse({ status: 200, description: 'Current driver balance returned.' })
-  async getBalance(@Request() req) {
-    if (req.user.role !== UserRole.DRIVER) {
-      throw new ForbiddenException('Only drivers can check their balance');
+    if (!driver.isOnline) {
+      await this.driverService.update(driver.id, { isOnline: true });
     }
-    return { balance: await this.driverService.getDriverBalance(req.user.id) };
+    // Fetch and return the updated driver
+    const updatedDriver = await this.driverService.findById(req.user.id);
+    return { message: 'Driver is now online', driver: updatedDriver };
   }
 
   @Post('topup')
@@ -232,14 +236,12 @@ export class DriverController {
     return { balance: driver.balance };
   }
 
-  @Get('earnings')
-  @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: "Get driver's earnings and stats" })
-  @ApiResponse({ status: 200, description: 'Driver earnings and stats returned.' })
-  async getEarnings(@Request() req) {
-    if (req.user.role !== UserRole.DRIVER) {
-      throw new ForbiddenException('Only drivers can check their earnings');
-    }
-    return await this.driverService.getDriverStats(req.user.id);
+  @Get('available')
+  @Roles(UserRole.ADMIN, UserRole.CUSTOMER)
+  @ApiOperation({ summary: 'Get available drivers (online, available, no active delivery)' })
+  @ApiResponse({ status: 200, description: 'List of available drivers.' })
+  async getAvailableDrivers(@Request() req) {
+    console.log("requ",req.user)
+    return this.driverService.getAvailableDrivers(req.user);
   }
 } 

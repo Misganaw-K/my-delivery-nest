@@ -26,9 +26,13 @@ export class DeliveryController {
     @Query('latitude') latitude: number,
     @Query('longitude') longitude: number,
     @Query('radius') radius: number = 10,
+    @Query('page') page: number | string = 1,
+    @Query('limit') limit: number | string = 10,
     @Request() req,
   ) {
-    return this.deliveryService.getAvailableOrders(req.user.id, latitude, longitude, radius)
+    const pageNum = Number(page) || 1;
+    const limitNum = Number(limit) || 10;
+    return this.deliveryService.getAvailableOrders(req.user.id, latitude, longitude, radius, pageNum, limitNum)
   }
 
   @Post("accept-order/:orderId")
@@ -78,8 +82,8 @@ export class DeliveryController {
   @Roles(UserRole.DRIVER)
   @ApiOperation({ summary: 'Start delivery (sends OTP to sender/receiver)' })
   @ApiResponse({ status: 200, description: 'Delivery started, OTP sent' })
-  async startDelivery(@Param('id') deliveryId: string, @Request() req, @Body() body: { destinationIndex?: number }) {
-    return this.deliveryService.startDelivery(deliveryId, req.user.id, body.destinationIndex);
+  async startDelivery(@Param('id') deliveryId: string, @Request() req) {
+    return this.deliveryService.startDelivery(deliveryId, req.user.id);
   }
 
   @Post(':id/complete')
@@ -94,8 +98,10 @@ export class DeliveryController {
   @Roles(UserRole.DRIVER)
   @ApiOperation({ summary: "Get driver deliveries" })
   @ApiResponse({ status: 200, description: "Deliveries retrieved successfully" })
-  async getMyDeliveries(@Request() req, @Query('page') page: number = 1, @Query('limit') limit: number = 10) {
-    return this.deliveryService.getDriverDeliveries(req.user.id, page, limit)
+  async getMyDeliveries(@Request() req, @Query('page') page: number | string = 1, @Query('limit') limit: number | string = 10) {
+    const pageNum = Number(page) || 1;
+    const limitNum = Number(limit) || 10;
+    return this.deliveryService.getDriverDeliveries(req.user.id, pageNum, limitNum)
   }
 
   @Get("earnings")
@@ -123,10 +129,12 @@ export class DeliveryController {
   @ApiResponse({ status: 200, description: 'Current deliveries retrieved successfully' })
   async getCurrentDeliveries(
     @Request() req,
-    @Query('page') page = 1,
-    @Query('limit') limit = 10,
+    @Query('page') page: number | string = 1,
+    @Query('limit') limit: number | string = 10,
   ) {
-    return this.deliveryService.getDriverDeliveries(req.user.id, page, limit);
+    const pageNum = Number(page) || 1;
+    const limitNum = Number(limit) || 10;
+    return this.deliveryService.getDriverDeliveries(req.user.id, pageNum, limitNum);
   }
 
   @Get(':id/driver-location')

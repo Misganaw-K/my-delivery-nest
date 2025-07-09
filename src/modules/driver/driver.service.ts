@@ -247,36 +247,6 @@ export class DriverService {
     };
   }
 
-  async getDriverStats(id: string) {
-    const driver = await this.findById(id);
-    
-    const [
-      totalDeliveries,
-      completedDeliveries,
-      cancelledDeliveries,
-      totalEarnings
-    ] = await Promise.all([
-      this.deliveryRepository.count({ where: { driverId: id } }),
-      this.deliveryRepository.count({ where: { driverId: id, status: DeliveryStatus.COMPLETED } }),
-      this.deliveryRepository.count({ where: { driverId: id, status: DeliveryStatus.CANCELLED } }),
-      this.deliveryRepository
-        .createQueryBuilder('delivery')
-        .where('delivery.driverId = :id', { id })
-        .andWhere('delivery.status = :status', { status: DeliveryStatus.COMPLETED })
-        .select('SUM(delivery.driverEarnings)', 'total')
-        .getRawOne()
-        .then(result => result.total || 0),
-    ]);
-
-    return {
-      totalDeliveries,
-      completedDeliveries,
-      cancelledDeliveries,
-      completionRate: totalDeliveries > 0 ? (completedDeliveries / totalDeliveries) * 100 : 0,
-      totalEarnings,
-    };
-  }
-
   /**
    * Update driver's average rating and total ratings
    */
@@ -334,6 +304,50 @@ export class DriverService {
       },
       order: { lastOnlineAt: 'DESC' },
     });
+  }
+
+  async getAvailableDrivers(requestingUser?: any): Promise<any[]> {
+    // Find drivers who are online, available, approved, active
+    const drivers = await this.driverRepository.find({
+      where: {
+        isOnline: true,
+        isAvailable: true,
+        approvalStatus: DriverStatus.APPROVED,
+        isActive: true,
+      },
+      relations: ['vehicles', 'user'],
+      order: { lastOnlineAt: 'DESC' },
+    });
+
+    // Filter out drivers who have any non-completed deliveries
+    const availableDrivers: Driver[] = [];
+    for (const driver of drivers) {
+      const activeDelivery = await this.deliveryRepository.findOne({
+        where: {
+          driverId: driver.id,
+          isCompleted: false,
+        },
+      });
+      if (!activeDelivery) {
+        availableDrivers.push(driver);
+      }
+    }
+
+    // If the requesting user is a customer, return only public info
+    if (requestingUser && requestingUser.role === UserRole.CUSTOMER) {
+      return availableDrivers.map(driver => ({
+        id: driver.id,
+        fullName: driver.fullName,
+        phoneNumber: driver.phoneNumber,
+        averageRating: driver.averageRating,
+        totalRatings: driver.totalRatings,
+        isOnline: driver.isOnline,
+        isAvailable: driver.isAvailable,
+        lastOnlineAt: driver.lastOnlineAt,
+      }));
+    }
+    // Otherwise (admin), return full driver objects
+    return availableDrivers;
   }
 
   async getDriverBalance(driverId: string): Promise<number> {

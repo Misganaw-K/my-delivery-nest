@@ -489,9 +489,9 @@ console.log("order data",createOrderDto)
     }
    
     const deliveryTypeToVehicleType: Record<string, string[]> = {
-      STANDARD: [ 'MOTORCYCLE', 'BICYCLE'],
-      EXPRESS: ['MOTORCYCLE', 'BICYCLE'],
-      SCHEDULED: ['SEDAN', 'SUV', 'VAN', 'TRUCK'],
+      STANDARD: ['BICYCLE'],
+      EXPRESS: ['MOTORCYCLE'],
+      SCHEDULED: ['BICYCLE','MOTORCYCLE'],
     };
     const allowedVehicleTypes = deliveryTypeToVehicleType[order.deliveryType] || [];
     if (!allowedVehicleTypes.includes(vehicle.vehicleType)) {
