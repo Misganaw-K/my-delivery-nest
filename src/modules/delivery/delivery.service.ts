@@ -39,10 +39,10 @@ export class DeliveryService {
   ) {
     // Fetch driver and log
     const driver = await this.driverRepository.findOne({ where: { id: driverId, isActive: true } });
-    console.log("Fetched driver:", driver);
+    //console.log("Fetched driver:", driver);
 
     if (!driver) {
-      console.log("No driver found or driver is not active");
+      //console.log("No driver found or driver is not active");
       return {
         orders: [],
         pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
@@ -50,7 +50,7 @@ export class DeliveryService {
       };
     }
     if (!driver.isOnline) {
-      console.log("Driver is not online");
+     // console.log("Driver is not online");
       return {
         orders: [],
         pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
@@ -63,53 +63,43 @@ export class DeliveryService {
       .createQueryBuilder("order")
       .leftJoinAndSelect("order.customer", "customer")
       .leftJoin("order.delivery", "delivery")
-      .where("order.status IN (:...statuses)", { statuses: [OrderStatus.PENDING, OrderStatus.CONFIRMED] })
+      .where("order.status = :status", { status: OrderStatus.PENDING })
       .andWhere("delivery.id IS NULL")
       .orderBy("order.createdAt", "DESC")
       .getMany();
 
-    console.log("Available orders from DB:", availableOrders);
+    //console.log("Available orders from DB:", availableOrders);
 
-    // Calculate distance and log
-    const ordersWithDistance = availableOrders.map(order => {
-      const distance = this.calculateDistance(
-        latitude,
-        longitude,
-        Number(order.pickupLatitude),
-        Number(order.pickupLongitude)
-      );
-      console.log(
-        `Order ${order.id} pickup: (${order.pickupLatitude}, ${order.pickupLongitude}), driver: (${latitude}, ${longitude}), distance: ${distance}`
-      );
-      return { ...order, distance };
-    });
+    // Commented out distance calculation and filtering for now
+    // const ordersWithDistance = availableOrders.map(order => {
+    //   const distance = this.calculateDistance(
+    //     Number(driver.latitude),
+    //     Number(driver.longitude),
+    //     Number(order.pickupLatitude),
+    //     Number(order.pickupLongitude)
+    //   );
+    //   return { ...order, distance };
+    // });
 
-    // Filter by radius and log
-    const nearbyOrders = ordersWithDistance
-      .filter(order => order.distance <= radius)
-      .sort((a, b) => a.distance - b.distance);
+    // const nearbyOrders = ordersWithDistance
+    //   .filter(order => typeof order.distance === 'number' && !isNaN(order.distance) && order.distance <= radius)
+    //   .sort((a, b) => a.distance - b.distance);
 
-    console.log("Nearby orders after distance filter:", nearbyOrders);
-
-    // Pagination
-    const total = nearbyOrders.length;
+    // For now, just paginate all available orders
+    const total = availableOrders.length;
     const start = (page - 1) * limit;
     const end = start + limit;
-    const paginatedOrders = nearbyOrders.slice(start, end);
+    const paginatedOrders = availableOrders.slice(start, end);
 
     return {
-      orders: paginatedOrders.map(({ distance, ...order }) => ({
-        ...order,
-        distance: Number(distance.toFixed(2)),
-        estimatedDuration: Math.round(distance * 3),
-      })),
+      orders: paginatedOrders,
       pagination: {
         total,
         page,
         limit,
         totalPages: Math.ceil(total / limit),
       },
-      reason: total === 0 ? "No available orders nearby" : undefined
+      reason: total === 0 ? "No available orders" : undefined
     };
   }
 
