@@ -473,14 +473,11 @@ console.log("order data",createOrderDto)
     if (order.delivery) {
       throw new BadRequestException('Order has already been accepted by another driver');
     }
-
-    // Find driver by userId (since driverId is actually the user ID from JWT)
     const driver = await this.driverService.findByUserId(driverId);
     if (!driver) {
       throw new NotFoundException('Driver not found');
     }
 
-    // Check if driver is online
     if (!driver.isOnline) {
       throw new BadRequestException('Driver must be online to accept orders');
     }
@@ -490,9 +487,9 @@ console.log("order data",createOrderDto)
     if (!vehicle) {
       throw new BadRequestException('Driver does not have a registered primary vehicle');
     }
-    // Map deliveryType to allowed vehicle types (customize as needed)
+   
     const deliveryTypeToVehicleType: Record<string, string[]> = {
-      STANDARD: ['SEDAN', 'SUV', 'VAN', 'TRUCK', 'MOTORCYCLE', 'BICYCLE'],
+      STANDARD: [ 'MOTORCYCLE', 'BICYCLE'],
       EXPRESS: ['MOTORCYCLE', 'BICYCLE'],
       SCHEDULED: ['SEDAN', 'SUV', 'VAN', 'TRUCK'],
     };
@@ -650,9 +647,9 @@ console.log("order data",createOrderDto)
   }
 
   private calculateOrderAmount(distance: number, deliveryType: DeliveryType = DeliveryType.STANDARD, items?: any[]): number {
-    const baseRate = 5; // Base rate in currency units
-    const perKmRate = 2; // Rate per kilometer
-    const perKgRate = 3; // Rate per kilogram
+    const baseRate = 5; 
+    const perKmRate = 2; 
+    const perKgRate = 3; 
 
     // Calculate total weight in kg
     let totalWeightKg = 0;

@@ -99,10 +99,15 @@ export class DriverController {
   }
 
   @Get(':id')
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.ADMIN,UserRole.DRIVER)
   @ApiOperation({ summary: 'Get driver by id (Admin & Driver)' })
   @ApiResponse({ status: 200, description: 'Return driver by id.' })
+
   async findOne(@Param('id') id: string, @Request() req) {
+     // Drivers can only update their own profile
+    if (req.user.role === UserRole.DRIVER && req.user.id !== id) {
+      throw new ForbiddenException("You can only fetch your own profile");
+    }
     return this.driverService.findById(id);
   }
 

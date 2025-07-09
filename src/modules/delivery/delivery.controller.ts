@@ -61,7 +61,7 @@ export class DeliveryController {
         order: {
           id: 'order_id',
           status: 'PICKED_UP',
-          // ... other order details
+        
         }
       }
     }
