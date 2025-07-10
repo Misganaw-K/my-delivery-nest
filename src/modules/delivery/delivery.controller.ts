@@ -20,19 +20,32 @@ export class DeliveryController {
 
   @Get("available-orders")
   @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: "Get available orders for driver" })
+  @ApiOperation({ summary: "Get available orders for driver (within a radius)", description: "Returns orders within the specified radius (km) from the driver's location. Query params: latitude, longitude, radius (km, default 50), page, limit." })
   @ApiResponse({ status: 200, description: "Available orders retrieved successfully" })
   async getAvailableOrders(
-    @Query('latitude') latitude: number,
-    @Query('longitude') longitude: number,
-    @Query('radius') radius: number = 10,
-    @Query('page') page: number | string = 1,
-    @Query('limit') limit: number | string = 10,
+    @Query('latitude') latitude: string,
+    @Query('longitude') longitude: string,
     @Request() req,
+    @Query('radius') radius?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    const pageNum = Number(page) || 1;
-    const limitNum = Number(limit) || 10;
-    return this.deliveryService.getAvailableOrders(req.user.id, latitude, longitude, radius, pageNum, limitNum)
+    if (!latitude || !longitude) {
+      return { orders: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 0 }, reason: 'Latitude and longitude are required' };
+    }
+    const latNum = Number(latitude);
+    const lngNum = Number(longitude);
+    const radiusNum = radius ? Number(radius) : 50;
+    const pageNum = page ? Number(page) : 1;
+    const limitNum = limit ? Number(limit) : 10;
+    return this.deliveryService.getAvailableOrders(
+      req.user.id,
+      latNum,
+      lngNum,
+      radiusNum,
+      pageNum,
+      limitNum
+    );
   }
 
   @Post("accept-order/:orderId")

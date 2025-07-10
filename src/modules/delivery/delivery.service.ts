@@ -138,80 +138,78 @@ export class DeliveryService {
   }
 
   async acceptOrder(orderId: string, driverId: string): Promise<Delivery> {
-    console.log('acceptOrder service orderId param:', orderId);
     if (!orderId) {
       throw new BadRequestException('orderId is required and was not provided');
     }
-    // Check if order exists and is available
-    const order = await this.orderRepository.findOne({
-      where: {
-        id: orderId,
-        status: OrderStatus.CONFIRMED // Accept only if order is CONFIRMED
-      },
-      relations: ["delivery"],
-    });
-    console.log('acceptOrder service fetched order:', order);
-    if (!order) {
-      throw new BadRequestException("Order not found, not confirmed, or already accepted/cancelled");
-    }
-    if (order.delivery) {
-      throw new BadRequestException("Order already assigned to another driver");
-    }
-    // Find driver by userId (logged-in user) and include vehicles
-    const driver = await this.driverRepository.findOne({
-      where: { id: driverId, isActive: true },
-      relations: ["vehicles"],
-    });
-    if (!driver || !driver.isOnline) {
-      throw new BadRequestException("Driver must be online to accept orders");
-    }
-    console.log("Fetched driver:", driver);
-    // Check if driver already has an active (not completed) delivery
-    const activeDelivery = await this.deliveryRepository.findOne({
-      where: {
+    // Use a transaction for atomicity
+    return await this.deliveryRepository.manager.transaction(async (manager) => {
+      // 1. Lock the order row for update, no relations
+      const order = await manager.getRepository(Order).findOne({
+        where: [
+          { id: orderId, status: OrderStatus.PENDING },
+          { id: orderId, status: OrderStatus.CONFIRMED },
+        ],
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!order) {
+        throw new BadRequestException("Order not found, not available, or already accepted/cancelled");
+      }
+      // 2. Check for existing delivery for this order
+      const existingDelivery = await manager.getRepository(Delivery).findOne({
+        where: { orderId: order.id }
+      });
+      if (existingDelivery) {
+        throw new BadRequestException("Order already assigned to another driver");
+      }
+      // Find driver by userId (logged-in user) and include vehicles
+      const driver = await manager.getRepository(Driver).findOne({
+        where: { id: driverId, isActive: true },
+        relations: ["vehicles"],
+      });
+      if (!driver || !driver.isOnline) {
+        throw new BadRequestException("Driver must be online and active to accept orders");
+      }
+      // Check if driver already has an active (not completed) delivery
+      const activeDelivery = await manager.getRepository(Delivery).findOne({
+        where: {
+          driverId: driver.id,
+          isCompleted: false,
+        },
+      });
+      if (activeDelivery) {
+        throw new BadRequestException('You must complete your current delivery before accepting a new order.');
+      }
+      // Vehicle type check (robust)
+      const deliveryTypeToVehicleType = {
+        STANDARD: ['BICYCLE'],
+        EXPRESS: ['MOTORCYCLE'],
+        SCHEDULED: ['BICYCLE', 'MOTORCYCLE'],
+      };
+      const allowedVehicleTypes = deliveryTypeToVehicleType[order.deliveryType] || [];
+      const hasValidVehicle = driver.vehicles && driver.vehicles.some(v => allowedVehicleTypes.includes(v.vehicleType));
+      if (!hasValidVehicle) {
+        throw new BadRequestException("Driver does not have a valid vehicle for this delivery type");
+      }
+      // Create delivery
+      const delivery = manager.getRepository(Delivery).create({
+        orderId: order.id,
         driverId: driver.id,
-        isCompleted: false,
-      },
+        status: DeliveryStatus.ACCEPTED,
+        acceptedAt: new Date(),
+        pickupLatitude: order.pickupLatitude,
+        pickupLongitude: order.pickupLongitude,
+        dropoffLatitude: order.deliveryLatitude,
+        dropoffLongitude: order.deliveryLongitude,
+        driverEarnings: this.calculateDriverEarnings(order.finalAmount),
+        destinationProgress: [],
+        isReturnTrip: false,
+      });
+      await manager.getRepository(Delivery).save(delivery);
+      // Update order status
+      order.status = OrderStatus.ACCEPTED;
+      await manager.getRepository(Order).save(order);
+      return delivery;
     });
-    if (activeDelivery) {
-      throw new BadRequestException('You must complete your current delivery before accepting a new order.');
-    }
-    // Remove vehicle approval/type check. Only require driver to be approved, online, and active.
-    const deliveryTypeToVehicleType = {
-      STANDARD: 'BICYCLE',
-      EXPRESS: 'MOTORCYCLE',
-      SCHEDULED: 'BICYCLE', // or 'MOTORCYCLE' if needed
-    };
-    const requiredVehicleType = deliveryTypeToVehicleType[order.deliveryType];
-    console.log('Order deliveryType:', order.deliveryType, 'Required vehicleType:', requiredVehicleType);
-    if (!requiredVehicleType) {
-      throw new BadRequestException("Unsupported delivery type for vehicle matching");
-    }
-    // Always use order.id for orderId
-    console.log('DEBUG: About to create delivery with order.id:', order.id);
-    const delivery = this.deliveryRepository.create({
-      orderId: order.id, // use order.id directly
-      driverId: driver.id,
-      status: DeliveryStatus.ACCEPTED,
-      acceptedAt: new Date(),
-      pickupLatitude: order.pickupLatitude,
-      pickupLongitude: order.pickupLongitude,
-      dropoffLatitude: order.deliveryLatitude,
-      dropoffLongitude: order.deliveryLongitude,
-      driverEarnings: this.calculateDriverEarnings(order.finalAmount),
-      destinationProgress: [],
-      isReturnTrip: false,
-    });
-    console.log('DEBUG: Created delivery:', delivery);
-    try {
-      await this.safeSaveDelivery(delivery);
-    } catch (err) {
-      console.error('Failed to save delivery:', err, delivery);
-      throw err; // Rethrow so the order is NOT updated
-    }
-    order.status = OrderStatus.ACCEPTED;
-    await this.orderRepository.save(order);
-    return delivery;
   }
 
   async updateDeliveryStatus(deliveryId: string, driverId: string, status: OrderStatus) {
