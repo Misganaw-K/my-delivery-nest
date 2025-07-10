@@ -39,10 +39,7 @@ export class DeliveryService {
   ) {
     // Fetch driver and log
     const driver = await this.driverRepository.findOne({ where: { id: driverId, isActive: true } });
-    //console.log("Fetched driver:", driver);
-
     if (!driver) {
-      //console.log("No driver found or driver is not active");
       return {
         orders: [],
         pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
@@ -50,7 +47,6 @@ export class DeliveryService {
       };
     }
     if (!driver.isOnline) {
-      // console.log("Driver is not online");
       return {
         orders: [],
         pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
@@ -58,20 +54,19 @@ export class DeliveryService {
       };
     }
 
-    // Validate driver coordinates
     if (
-      driver.latitude == null || driver.longitude == null ||
-      isNaN(Number(driver.latitude)) || isNaN(Number(driver.longitude))
+      latitude == null || longitude == null ||
+      isNaN(Number(latitude)) || isNaN(Number(longitude))
     ) {
-      console.warn('Driver location is missing or invalid:', driver.latitude, driver.longitude);
+      console.warn('Incoming location is missing or invalid:', latitude, longitude);
       return {
         orders: [],
         pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
-        reason: 'Driver location not available or invalid',
+        reason: 'Location not available or invalid',
       };
     }
 
-    // Fetch available orders and log
+    // Fetch available orders
     const availableOrders = await this.orderRepository
       .createQueryBuilder("order")
       .leftJoinAndSelect("order.customer", "customer")
@@ -81,6 +76,12 @@ export class DeliveryService {
       .orderBy("order.createdAt", "DESC")
       .getMany();
 
+    // Log all available orders and their pickup locations for debugging
+    console.log('Available orders:', availableOrders.map(o => ({
+      id: o.id,
+      pickupLatitude: o.pickupLatitude,
+      pickupLongitude: o.pickupLongitude
+    })));
 
     const ordersWithDistance = availableOrders.map(order => {
       const pickupLat = Number(order.pickupLatitude);
@@ -89,28 +90,26 @@ export class DeliveryService {
         order.pickupLatitude == null || order.pickupLongitude == null ||
         isNaN(pickupLat) || isNaN(pickupLng)
       ) {
-        // console.warn('Order pickup location is missing or invalid:', order.id, order.pickupLatitude, order.pickupLongitude);
         return { ...order, distance: NaN };
       }
       const distance = this.calculateDistance(
-        Number(driver.latitude),
-        Number(driver.longitude),
+        Number(latitude),   // Use incoming param
+        Number(longitude),  // Use incoming param
         pickupLat,
         pickupLng
       );
       return { ...order, distance };
     });
 
+    // Log calculated distances for debugging
     ordersWithDistance.forEach(order => {
-      console.log('Order', order.id, 'distance type:', typeof order.distance, 'value:', order.distance);
+      console.log('Order', order.id, 'distance:', order.distance);
     });
 
-    // Log the value and type of radius
-    console.log('Radius value and type:', radius, typeof radius);
     const r = Number(radius);
     const effectiveRadius = isNaN(r) || r <= 0 ? 50 : r;
 
-    // Robust filter: always use Number for comparison
+    // Filter by incoming location and radius
     const nearbyOrders = ordersWithDistance
       .filter(order => Number(order.distance) <= effectiveRadius)
       .sort((a, b) => Number(a.distance) - Number(b.distance));
