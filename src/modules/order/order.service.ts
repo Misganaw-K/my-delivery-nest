@@ -17,18 +17,18 @@ import { UpdatePaymentTypeDto } from './dto/update-payment-type.dto';
 import { DriverStatus } from '../../common/enums/driver-status.enum';
 import { CreateSelfOrderDto } from './dto/create-self-order.dto';
 import { Vehicle } from '../vehicle/entities/vehicle.entity';
+import { DeliveryService } from '../delivery/delivery.service';
 
 @Injectable()
 export class OrderService {
   constructor(
     @InjectRepository(Order)
     private readonly orderRepository: Repository<Order>,
-    @InjectRepository(Delivery)
-    private readonly deliveryRepository: Repository<Delivery>,
     @InjectRepository(Vehicle)
     private readonly vehicleRepository: Repository<Vehicle>,
     private readonly customerService: CustomerService,
     private readonly driverService: DriverService,
+    private readonly deliveryService: DeliveryService,
   ) {}
 
   async createOrder(customerId: string, createOrderDto: CreateOrderDto) {
@@ -508,27 +508,8 @@ console.log("order data",createOrderDto)
       throw new BadRequestException('Driver account is not active');
     }
 
-    // Create delivery record
-    const delivery = this.deliveryRepository.create({
-      orderId,
-      driverId: driver.id,
-      status: DeliveryStatus.ACCEPTED,
-      pickupLatitude: order.pickupLatitude,
-      pickupLongitude: order.pickupLongitude,
-      dropoffLatitude: order.deliveryLatitude,
-      dropoffLongitude: order.deliveryLongitude,
-      destinationProgress: [],
-      isReturnTrip: false,
-      driverEarnings: this.calculateDriverEarnings(order.finalAmount),
-    });
-
-    await this.deliveryRepository.save(delivery);
-
-    // Update order status
-    order.status = OrderStatus.ACCEPTED;
-    await this.orderRepository.save(order);
-
-    return { ...order, delivery };
+    // Delegate to DeliveryService
+    return await this.deliveryService.acceptOrder(orderId, driverId);
   }
 
   async getNearbyOrders(driverId: string, latitude: number, longitude: number, radius: number) {
@@ -613,20 +594,8 @@ console.log("order data",createOrderDto)
     order.status = OrderStatus.ACCEPTED;
     await this.orderRepository.save(order);
 
-    // Create delivery record
-    await this.deliveryRepository.save(
-      this.deliveryRepository.create({
-        orderId,
-        driverId,
-        status: DeliveryStatus.ACCEPTED,
-        pickupLatitude: order.pickupLatitude,
-        pickupLongitude: order.pickupLongitude,
-        dropoffLatitude: order.deliveryLatitude,
-        dropoffLongitude: order.deliveryLongitude,
-        destinationProgress: [],
-        isReturnTrip: false,
-      })
-    );
+    // Delegate to DeliveryService
+    await this.deliveryService.acceptOrder(orderId, driverId);
 
     return order;
   }
@@ -835,7 +804,11 @@ console.log("order data",createOrderDto)
       order.delivery.status = DeliveryStatus.COMPLETED;
       order.delivery.isCompleted = true;
       order.delivery.dropoffTime = new Date();
-      await this.deliveryRepository.save(order.delivery);
+      await this.deliveryService.updateDelivery(order.delivery.id, {
+        status: DeliveryStatus.COMPLETED,
+        isCompleted: true,
+        dropoffTime: new Date(),
+      });
     }
 
     await this.orderRepository.save(order);
@@ -1252,21 +1225,9 @@ console.log("order data",createOrderDto)
 
     await this.orderRepository.save(order);
 
-    // If driver was assigned, create delivery record
+    // If driver was assigned, create delivery record via DeliveryService
     if (assignedDriver) {
-      const delivery = this.deliveryRepository.create({
-        orderId: order.id,
-        driverId: assignedDriver.id,
-        status: DeliveryStatus.ACCEPTED,
-        pickupLatitude: order.pickupLatitude,
-        pickupLongitude: order.pickupLongitude,
-        dropoffLatitude: order.deliveryLatitude,
-        dropoffLongitude: order.deliveryLongitude,
-        destinationProgress: [],
-        isReturnTrip: false,
-        driverEarnings: this.calculateDriverEarnings(order.finalAmount),
-      });
-      await this.deliveryRepository.save(delivery);
+      await this.deliveryService.acceptOrder(order.id, assignedDriver.id);
     }
 
     return {
@@ -1448,7 +1409,7 @@ console.log("order data",createOrderDto)
     order.status = OrderStatus.IN_TRANSIT;
     await this.orderRepository.save(order);
     order.delivery.status = DeliveryStatus.IN_TRANSIT;
-    await this.deliveryRepository.save(order.delivery);
+    await this.deliveryService.updateDelivery(order.delivery.id, { status: DeliveryStatus.IN_TRANSIT });
     return order;
   }
 }

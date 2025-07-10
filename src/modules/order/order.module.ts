@@ -8,12 +8,14 @@ import { Delivery } from "../delivery/entities/delivery.entity"
 import { CustomerModule } from "../customer/customer.module"
 import { DriverModule } from "../driver/driver.module"
 import { Vehicle } from '../vehicle/entities/vehicle.entity'
+import { DeliveryModule } from '../delivery/delivery.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Order, Delivery, Vehicle]),
     forwardRef(() => CustomerModule),
     forwardRef(() => DriverModule),
+    forwardRef(() => DeliveryModule),
   ],
   controllers: [OrderController],
   providers: [OrderService],

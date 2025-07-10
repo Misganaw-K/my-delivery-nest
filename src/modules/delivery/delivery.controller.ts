@@ -40,6 +40,7 @@ export class DeliveryController {
   @ApiOperation({ summary: "Accept an order for delivery" })
   @ApiResponse({ status: 201, description: "Order accepted successfully" })
   async acceptOrder(@Param('orderId') orderId: string, @Request() req) {
+    console.log('acceptOrder controller orderId:', orderId);
     return this.deliveryService.acceptOrder(orderId, req.user.id)
   }
 

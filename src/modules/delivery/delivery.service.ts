@@ -27,7 +27,7 @@ export class DeliveryService {
     @InjectRepository(DeliveryOtp)
     private readonly deliveryOtpRepository: Repository<DeliveryOtp>,
     private readonly notificationService: NotificationService,
-  ) {}
+  ) { }
 
   async getAvailableOrders(
     driverId: string,
@@ -50,7 +50,7 @@ export class DeliveryService {
       };
     }
     if (!driver.isOnline) {
-     // console.log("Driver is not online");
+      // console.log("Driver is not online");
       return {
         orders: [],
         pagination: { total: 0, page: 1, limit: 10, totalPages: 0 },
@@ -89,7 +89,7 @@ export class DeliveryService {
         order.pickupLatitude == null || order.pickupLongitude == null ||
         isNaN(pickupLat) || isNaN(pickupLng)
       ) {
-       // console.warn('Order pickup location is missing or invalid:', order.id, order.pickupLatitude, order.pickupLongitude);
+        // console.warn('Order pickup location is missing or invalid:', order.id, order.pickupLatitude, order.pickupLongitude);
         return { ...order, distance: NaN };
       }
       const distance = this.calculateDistance(
@@ -138,23 +138,25 @@ export class DeliveryService {
   }
 
   async acceptOrder(orderId: string, driverId: string): Promise<Delivery> {
+    console.log('acceptOrder service orderId param:', orderId);
+    if (!orderId) {
+      throw new BadRequestException('orderId is required and was not provided');
+    }
     // Check if order exists and is available
     const order = await this.orderRepository.findOne({
-      where: { 
-        id: orderId, 
-        status: OrderStatus.PENDING
+      where: {
+        id: orderId,
+        status: OrderStatus.CONFIRMED // Accept only if order is CONFIRMED
       },
       relations: ["delivery"],
     });
-
+    console.log('acceptOrder service fetched order:', order);
     if (!order) {
-      throw new BadRequestException("Order not found, not pending, or already accepted/cancelled");
+      throw new BadRequestException("Order not found, not confirmed, or already accepted/cancelled");
     }
-
     if (order.delivery) {
       throw new BadRequestException("Order already assigned to another driver");
     }
-
     // Find driver by userId (logged-in user) and include vehicles
     const driver = await this.driverRepository.findOne({
       where: { id: driverId, isActive: true },
@@ -163,7 +165,7 @@ export class DeliveryService {
     if (!driver || !driver.isOnline) {
       throw new BadRequestException("Driver must be online to accept orders");
     }
-
+    console.log("Fetched driver:", driver);
     // Check if driver already has an active (not completed) delivery
     const activeDelivery = await this.deliveryRepository.findOne({
       where: {
@@ -174,24 +176,21 @@ export class DeliveryService {
     if (activeDelivery) {
       throw new BadRequestException('You must complete your current delivery before accepting a new order.');
     }
-
+    // Remove vehicle approval/type check. Only require driver to be approved, online, and active.
     const deliveryTypeToVehicleType = {
-      BICYCLE: 'BICYCLE',
-      MOTORCYCLE: 'MOTORCYCLE',
+      STANDARD: 'BICYCLE',
+      EXPRESS: 'MOTORCYCLE',
+      SCHEDULED: 'BICYCLE', // or 'MOTORCYCLE' if needed
     };
     const requiredVehicleType = deliveryTypeToVehicleType[order.deliveryType];
+    console.log('Order deliveryType:', order.deliveryType, 'Required vehicleType:', requiredVehicleType);
     if (!requiredVehicleType) {
       throw new BadRequestException("Unsupported delivery type for vehicle matching");
     }
-    const approvedVehicle = (driver.vehicles || []).find(
-      v => v.status === VehicleStatus.APPROVED && v.vehicleType === requiredVehicleType
-    );
-    if (!approvedVehicle) {
-      throw new BadRequestException("Driver does not have an approved vehicle of the required type for this order");
-    }
-
+    // Always use order.id for orderId
+    console.log('DEBUG: About to create delivery with order.id:', order.id);
     const delivery = this.deliveryRepository.create({
-      orderId,
+      orderId: order.id, // use order.id directly
       driverId: driver.id,
       status: DeliveryStatus.ACCEPTED,
       acceptedAt: new Date(),
@@ -203,12 +202,15 @@ export class DeliveryService {
       destinationProgress: [],
       isReturnTrip: false,
     });
-
-    await this.deliveryRepository.save(delivery);
-
+    console.log('DEBUG: Created delivery:', delivery);
+    try {
+      await this.safeSaveDelivery(delivery);
+    } catch (err) {
+      console.error('Failed to save delivery:', err, delivery);
+      throw err; // Rethrow so the order is NOT updated
+    }
     order.status = OrderStatus.ACCEPTED;
     await this.orderRepository.save(order);
-
     return delivery;
   }
 
@@ -255,7 +257,11 @@ export class DeliveryService {
         throw new BadRequestException('Invalid status update');
     }
 
-    await this.deliveryRepository.save(delivery);
+    // Before saving delivery, ensure orderId is set if order is present
+    if (delivery && !delivery.orderId && delivery.order) {
+      delivery.orderId = delivery.order.id;
+    }
+    await this.safeSaveDelivery(delivery);
     await this.orderRepository.save(order);
 
     return { delivery, order };
@@ -467,19 +473,31 @@ export class DeliveryService {
         throw new BadRequestException('Invalid delivery status');
     }
 
-    return await this.deliveryRepository.save(delivery);
+    // Before saving delivery, ensure orderId is set if order is present
+    if (delivery && !delivery.orderId && delivery.order) {
+      delivery.orderId = delivery.order.id;
+    }
+    return await this.safeSaveDelivery(delivery);
   }
 
   async updateDestinationProgress(id: string, progress: any): Promise<Delivery> {
     const delivery = await this.findOne(id);
     delivery.destinationProgress = progress;
-    return await this.deliveryRepository.save(delivery);
+    // Before saving delivery, ensure orderId is set if order is present
+    if (delivery && !delivery.orderId && delivery.order) {
+      delivery.orderId = delivery.order.id;
+    }
+    return await this.safeSaveDelivery(delivery);
   }
 
   async updateDriverEarnings(id: string, earnings: number): Promise<Delivery> {
     const delivery = await this.findOne(id);
     delivery.driverEarnings = earnings;
-    return await this.deliveryRepository.save(delivery);
+    // Before saving delivery, ensure orderId is set if order is present
+    if (delivery && !delivery.orderId && delivery.order) {
+      delivery.orderId = delivery.order.id;
+    }
+    return await this.safeSaveDelivery(delivery);
   }
 
   async findByDriver(driverId: string, page: number = 1, limit: number = 10) {
@@ -519,7 +537,11 @@ export class DeliveryService {
 
     delivery.status = DeliveryStatus.IN_TRANSIT;
     delivery.pickupTime = new Date();
-    await this.deliveryRepository.save(delivery);
+    // Before saving delivery, ensure orderId is set if order is present
+    if (delivery && !delivery.orderId && delivery.order) {
+      delivery.orderId = delivery.order.id;
+    }
+    await this.safeSaveDelivery(delivery);
 
     // Generate 6-digit OTP
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
@@ -605,7 +627,11 @@ export class DeliveryService {
     delivery.status = DeliveryStatus.COMPLETED;
     delivery.dropoffTime = new Date();
     delivery.isCompleted = true;
-    await this.deliveryRepository.save(delivery);
+    // Before saving delivery, ensure orderId is set if order is present
+    if (delivery && !delivery.orderId && delivery.order) {
+      delivery.orderId = delivery.order.id;
+    }
+    await this.safeSaveDelivery(delivery);
 
     // Optionally, send SMS to sender/receiver about completion
 
@@ -636,5 +662,27 @@ export class DeliveryService {
       longitude,
       lastLocationUpdate,
     };
+  }
+
+  async updateDelivery(id: string, update: Partial<Delivery>): Promise<Delivery> {
+    const delivery = await this.deliveryRepository.findOne({ where: { id } });
+    if (!delivery) throw new NotFoundException('Delivery not found');
+    Object.assign(delivery, update);
+    // Defensive: ensure orderId is not lost
+    if (!delivery.orderId && delivery.order) {
+      delivery.orderId = delivery.order.id;
+    }
+    return this.safeSaveDelivery(delivery);
+  }
+
+  private async safeSaveDelivery(delivery: Delivery) {
+    if (!delivery.orderId && delivery.order) {
+      delivery.orderId = delivery.order.id;
+    }
+    console.log('Saving delivery:', delivery.id, 'orderId:', delivery.orderId, 'order:', delivery.order?.id);
+    if (!delivery.orderId) {
+      throw new BadRequestException('Cannot save delivery: orderId is missing and order relation is not loaded.');
+    }
+    return this.deliveryRepository.save(delivery);
   }
 }
