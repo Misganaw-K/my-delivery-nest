@@ -158,4 +158,12 @@ export class DeliveryController {
   async getDriverLocation(@Param('id') deliveryId: string) {
     return this.deliveryService.getDriverLocationForDelivery(deliveryId);
   }
+
+  @Put(':id/resend-otp')
+  @Roles(UserRole.DRIVER)
+  @ApiOperation({ summary: 'Resend OTP for starting delivery (start trip)' })
+  @ApiResponse({ status: 200, description: 'OTP resent to sender and receiver' })
+  async resendStartDeliveryOtp(@Param('id') deliveryId: string, @Request() req) {
+    return this.deliveryService.resendStartDeliveryOtp(deliveryId, req.user.id);
+  }
 }

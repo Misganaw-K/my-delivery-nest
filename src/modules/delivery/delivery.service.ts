@@ -11,7 +11,7 @@ import { DeliveryStatus } from "../../common/enums/delivery-status.enum"
 import { CreateDeliveryDto } from "./dto/create-delivery.dto"
 import { DeliveryOtp } from './entities/delivery-otp.entity';
 import { NotificationService } from '../notification/notification.service';
-import { VehicleStatus } from "../../common/enums/vehicle-status.enum";
+
 
 @Injectable()
 export class DeliveryService {
@@ -38,7 +38,7 @@ export class DeliveryService {
     limit = 10
   ) {
     // Fetch driver and log
-    const driver = await this.driverRepository.findOne({ where: { id: driverId, isActive: true } });
+    const driver = await this.driverRepository.findOne({ where: { id: driverId, isActive: true }, relations: ['vehicles'] });
     if (!driver) {
       return {
         orders: [],
@@ -76,14 +76,27 @@ export class DeliveryService {
       .orderBy("order.createdAt", "DESC")
       .getMany();
 
-    // Log all available orders and their pickup locations for debugging
-    console.log('Available orders:', availableOrders.map(o => ({
-      id: o.id,
-      pickupLatitude: o.pickupLatitude,
-      pickupLongitude: o.pickupLongitude
-    })));
+    // Vehicle type mapping for delivery types
+    const deliveryTypeToVehicleType = {
+      STANDARD: ['BICYCLE'],
+      EXPRESS: ['MOTORCYCLE'],
+      SCHEDULED: ['BICYCLE', 'MOTORCYCLE'],
+    };
 
-    const ordersWithDistance = availableOrders.map(order => {
+    // Only consider driver's APPROVED vehicles
+    const approvedVehicles = (driver.vehicles || []).filter(v => v.status === 'APPROVED');
+    const driverVehicleTypes = approvedVehicles.map(v => v.vehicleType);
+    const driverBalance = Number(driver.balance) || 0;
+    //console.log("balance", driverBalance);
+
+    // First filter orders by vehicle type
+    const vehicleTypeFilteredOrders = availableOrders.filter(order => {
+      const allowedVehicleTypes = deliveryTypeToVehicleType[order.deliveryType] || [];
+      return driverVehicleTypes.some(type => allowedVehicleTypes.includes(type));
+    });
+
+    // Calculate distance for vehicle-type-eligible orders
+    const ordersWithDistance = vehicleTypeFilteredOrders.map(order => {
       const pickupLat = Number(order.pickupLatitude);
       const pickupLng = Number(order.pickupLongitude);
       if (
@@ -92,33 +105,37 @@ export class DeliveryService {
       ) {
         return { ...order, distance: NaN };
       }
+      const driverLat = Number(latitude);
+      const driverLng = Number(longitude);
       const distance = this.calculateDistance(
-        Number(latitude),   // Use incoming param
-        Number(longitude),  // Use incoming param
+        driverLat,
+        driverLng,
         pickupLat,
         pickupLng
       );
+      console.log(`Distance calculation: Driver(${driverLat},${driverLng}) Order(${pickupLat},${pickupLng}) => ${distance} km`);
       return { ...order, distance };
     });
 
-    // Log calculated distances for debugging
-    ordersWithDistance.forEach(order => {
-      console.log('Order', order.id, 'distance:', order.distance);
-    });
-
+    // Filter by incoming location and radius
     const r = Number(radius);
     const effectiveRadius = isNaN(r) || r <= 0 ? 50 : r;
-
-    // Filter by incoming location and radius
     const nearbyOrders = ordersWithDistance
       .filter(order => Number(order.distance) <= effectiveRadius)
       .sort((a, b) => Number(a.distance) - Number(b.distance));
+    console.log("neerby orders", nearbyOrders);
+
+    // Filter by balance
+    const filteredOrders = nearbyOrders.filter(order => {
+      const hasEnoughBalance = driverBalance >= Number(order.finalAmount);
+      return hasEnoughBalance;
+    });
 
     // Pagination
-    const total = nearbyOrders.length;
+    const total = filteredOrders.length;
     const start = (page - 1) * limit;
     const end = start + limit;
-    const paginatedOrders = nearbyOrders.slice(start, end);
+    const paginatedOrders = filteredOrders.slice(start, end);
 
     return {
       orders: paginatedOrders.map(({ distance, ...order }) => ({
@@ -132,11 +149,11 @@ export class DeliveryService {
         limit,
         totalPages: Math.ceil(total / limit),
       },
-      reason: total === 0 ? "No available orders nearby" : undefined
+      reason: total === 0 ? "Insufficient balance or no matching vehicle type for available orders." : undefined
     };
   }
 
-  async acceptOrder(orderId: string, driverId: string): Promise<Delivery> {
+  async acceptOrder(orderId: string, driverId: string): Promise<{ delivery: Delivery, order: Order }> {
     if (!orderId) {
       throw new BadRequestException('orderId is required and was not provided');
     }
@@ -207,7 +224,12 @@ export class DeliveryService {
       // Update order status
       order.status = OrderStatus.ACCEPTED;
       await manager.getRepository(Order).save(order);
-      return delivery;
+      // Reload order with delivery relation
+      const updatedOrder = await manager.getRepository(Order).findOne({
+        where: { id: order.id },
+        relations: ['delivery'],
+      });
+      return { delivery, order: updatedOrder };
     });
   }
 
@@ -538,6 +560,11 @@ export class DeliveryService {
     if (delivery && !delivery.orderId && delivery.order) {
       delivery.orderId = delivery.order.id;
     }
+    // Update order status as well
+    if (delivery.order) {
+      delivery.order.status = OrderStatus.IN_TRANSIT;
+      await this.orderRepository.save(delivery.order);
+    }
     await this.safeSaveDelivery(delivery);
 
     // Generate 6-digit OTP
@@ -591,32 +618,36 @@ export class DeliveryService {
       await this.notificationService.sendSms(receiverPhone, message, otp);
     }
 
-    return {
-      message: 'Delivery started, OTP sent to sender and receiver',
-      senderPhone,
-      receiverPhone,
-      otp,
-      tripType,
-      destinationIndex: usedDestinationIndex,
-      receiverName,
-    };
+    // Reload order with delivery relation
+    const updatedOrder = await this.orderRepository.findOne({
+      where: { id: delivery.order.id },
+      relations: ['delivery'],
+    });
+    return { order: updatedOrder };
   }
 
   async completeDeliveryWithOtp(deliveryId: string, otp: string, driverId: string, destinationIndex?: number) {
-    // Find OTP in DB, check expiry and match
+    // Find the latest unused OTP for this delivery and destinationIndex (if provided)
     const otpRecord = await this.deliveryOtpRepository.findOne({
       where: {
         deliveryId,
         destinationIndex,
         otp,
         used: false,
-        expiresAt: MoreThan(new Date()),
       },
+      order: { expiresAt: 'DESC' },
     });
     if (!otpRecord) throw new Error('Invalid or expired OTP');
-    // Mark OTP as used
+    // Check expiry at the time of completion
+    if (otpRecord.expiresAt <= new Date()) {
+      throw new Error('Invalid or expired OTP');
+    }
+    // Mark this OTP as used and expired
     otpRecord.used = true;
+    otpRecord.expiresAt = new Date();
     await this.deliveryOtpRepository.save(otpRecord);
+    // Mark all other unused OTPs for this delivery as used (prevent reuse)
+    await this.deliveryOtpRepository.update({ deliveryId, used: false }, { used: true, expiresAt: new Date() });
 
     const delivery = await this.deliveryRepository.findOne({ where: { id: deliveryId }, relations: ['order'] });
     if (!delivery) throw new NotFoundException('Delivery not found');
@@ -630,13 +661,22 @@ export class DeliveryService {
     }
     await this.safeSaveDelivery(delivery);
 
-    // Optionally, send SMS to sender/receiver about completion
+    // Update order status to DELIVERED and set completedAt
+    if (delivery.order) {
+      delivery.order.status = OrderStatus.DELIVERED;
+      delivery.order.completedAt = delivery.dropoffTime;
+      await this.orderRepository.save(delivery.order);
+    }
 
-    // Return a response object
+    // Reload order with delivery relation
+    const updatedOrder = await this.orderRepository.findOne({
+      where: { id: delivery.order.id },
+      relations: ['delivery'],
+    });
+
     return {
       message: 'Delivery completed successfully',
-      deliveryId: delivery.id,
-      orderId: delivery.order.id,
+      order: updatedOrder,
       completedAt: delivery.dropoffTime,
       status: delivery.status,
     };
@@ -670,6 +710,70 @@ export class DeliveryService {
       delivery.orderId = delivery.order.id;
     }
     return this.safeSaveDelivery(delivery);
+  }
+
+  /**
+   * Resend the OTP for starting a delivery (start trip)
+   */
+  async resendStartDeliveryOtp(deliveryId: string, driverId: string) {
+    const delivery = await this.deliveryRepository.findOne({ where: { id: deliveryId }, relations: ['order'] });
+    if (!delivery) throw new NotFoundException('Delivery not found');
+    if (delivery.driverId !== driverId) throw new BadRequestException('Not your delivery');
+
+    // Find the latest unused OTP for this delivery
+    const otpRecord = await this.deliveryOtpRepository.findOne({
+      where: { deliveryId, used: false },
+      order: { expiresAt: 'DESC' },
+    });
+    if (!otpRecord) throw new BadRequestException('No OTP to resend. Start the delivery first.');
+
+    // Extend expiry
+    const newExpiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 min from now
+    otpRecord.expiresAt = newExpiresAt;
+    await this.deliveryOtpRepository.save(otpRecord);
+
+    // Determine trip type and receiver
+    const { tripType, destinations } = delivery.order;
+    const senderPhone = delivery.order.senderPhone;
+    let receiverPhone;
+    let receiverName;
+    let usedDestinationIndex: number | null = null;
+
+    if (tripType === 'MULTI_DESTINATION' && Array.isArray(destinations) && destinations.length > 0) {
+      // Find first destination that is not delivered/completed
+      const pendingIdx = destinations.findIndex(dest =>
+        !['DELIVERED', 'COMPLETED'].includes((dest.deliveryStatus || dest.status || '').toUpperCase())
+      );
+      if (pendingIdx === -1) {
+        throw new BadRequestException('All destinations already completed');
+      }
+      const dest = destinations[pendingIdx];
+      receiverPhone = dest.recipientPhoneNumber;
+      receiverName = dest.recipientFullName;
+      usedDestinationIndex = pendingIdx;
+    } else {
+      receiverPhone = (delivery.order as any).receiverPhone || delivery.order.senderPhone;
+      receiverName = (delivery.order as any).receiverName || delivery.order.senderName;
+      usedDestinationIndex = null;
+    }
+
+    // Resend SMS to both sender and receiver
+    const message = `Your OTP to start the trip is: ${otpRecord.otp}`;
+    await this.notificationService.sendSms(senderPhone, message, otpRecord.otp);
+    if (receiverPhone && receiverPhone !== senderPhone) {
+      await this.notificationService.sendSms(receiverPhone, message, otpRecord.otp);
+    }
+
+    return {
+      message: 'OTP resent to sender and receiver',
+      expiresAt: newExpiresAt,
+      deliveryId,
+      otp: otpRecord.otp,
+      receiverPhone,
+      senderPhone,
+      receiverName,
+      destinationIndex: usedDestinationIndex,
+    };
   }
 
   private async safeSaveDelivery(delivery: Delivery) {
