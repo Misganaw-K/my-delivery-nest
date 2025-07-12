@@ -87,7 +87,6 @@ export class DeliveryService {
     const approvedVehicles = (driver.vehicles || []).filter(v => v.status === 'APPROVED');
     const driverVehicleTypes = approvedVehicles.map(v => v.vehicleType);
     const driverBalance = Number(driver.balance) || 0;
-    //console.log("balance", driverBalance);
 
     // First filter orders by vehicle type
     const vehicleTypeFilteredOrders = availableOrders.filter(order => {
@@ -113,7 +112,6 @@ export class DeliveryService {
         pickupLat,
         pickupLng
       );
-      console.log(`Distance calculation: Driver(${driverLat},${driverLng}) Order(${pickupLat},${pickupLng}) => ${distance} km`);
       return { ...order, distance };
     });
 
@@ -123,7 +121,7 @@ export class DeliveryService {
     const nearbyOrders = ordersWithDistance
       .filter(order => Number(order.distance) <= effectiveRadius)
       .sort((a, b) => Number(a.distance) - Number(b.distance));
-    console.log("neerby orders", nearbyOrders);
+  
 
     // Filter by balance
     const filteredOrders = nearbyOrders.filter(order => {
@@ -153,7 +151,7 @@ export class DeliveryService {
     };
   }
 
-  async acceptOrder(orderId: string, driverId: string): Promise<{ delivery: Delivery, order: Order }> {
+  async acceptOrder(orderId: string, driverId: string): Promise<{ delivery: Delivery, order: Order, otp?: string, expiresAt?: Date, receiverPhone?: string, senderPhone?: string, receiverName?: string, destinationIndex?: number | null, message?: string }> {
     if (!orderId) {
       throw new BadRequestException('orderId is required and was not provided');
     }
@@ -175,7 +173,7 @@ export class DeliveryService {
         where: { orderId: order.id }
       });
       if (existingDelivery) {
-        throw new BadRequestException("Order already assigned to another driver");
+        throw new BadRequestException("Order already assigned to driver");
       }
       // Find driver by userId (logged-in user) and include vehicles
       const driver = await manager.getRepository(Driver).findOne({
@@ -186,14 +184,10 @@ export class DeliveryService {
         throw new BadRequestException("Driver must be online and active to accept orders");
       }
       // Check if driver already has an active (not completed) delivery
-      const activeDelivery = await manager.getRepository(Delivery).findOne({
-        where: {
-          driverId: driver.id,
-          isCompleted: false,
-        },
-      });
+      const activeDelivery = await this.getActiveDeliveryForDriver(driver.id);
+      console.log("active delivery",activeDelivery)
       if (activeDelivery) {
-        throw new BadRequestException('You must complete your current delivery before accepting a new order.');
+        throw new BadRequestException(`You must complete your current delivery before accepting a new order. Active delivery ID: ${activeDelivery.id}`);
       }
       // Vehicle type check (robust)
       const deliveryTypeToVehicleType = {
@@ -263,7 +257,7 @@ export class DeliveryService {
         if (!delivery.pickupTime) {
           throw new BadRequestException('Order must be picked up first');
         }
-        delivery.status = DeliveryStatus.COMPLETED;
+        delivery.status = DeliveryStatus.DELIVERED;
         delivery.dropoffTime = now;
         delivery.isCompleted = true;
         order.status = OrderStatus.DELIVERED;
@@ -283,10 +277,32 @@ export class DeliveryService {
     await this.safeSaveDelivery(delivery);
     await this.orderRepository.save(order);
 
-    return { delivery, order };
+    return { order };
   }
 
   async getDriverDeliveries(driverId: string, page = 1, limit = 10) {
+    const query = this.deliveryRepository
+      .createQueryBuilder('delivery')
+      .leftJoinAndSelect('delivery.order', 'order')
+      .where('delivery.driverId = :driverId', { driverId })
+      .orderBy('delivery.createdAt', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit);
+
+    const [deliveries, total] = await query.getManyAndCount();
+
+    return {
+      deliveries,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  async getDriverActiveDeliveries(driverId: string, page = 1, limit = 10) {
     const query = this.deliveryRepository
       .createQueryBuilder('delivery')
       .leftJoinAndSelect('delivery.order', 'order')
@@ -306,6 +322,75 @@ export class DeliveryService {
         limit,
         totalPages: Math.ceil(total / limit),
       },
+    };
+  }
+
+  async getActiveDeliveryForDriver(driverId: string) {
+    const activeDelivery = await this.deliveryRepository.findOne({
+      where: {
+        driverId,
+        isCompleted: false,
+      },
+      relations: ['order'],
+    });
+
+    return activeDelivery;
+  }
+
+  async debugDriverDeliveryStatus(driverId: string) {
+    // Check all deliveries for this driver
+    const allDeliveries = await this.deliveryRepository.find({
+      where: { driverId },
+      relations: ['order'],
+      order: { createdAt: 'DESC' }
+    });
+
+    // Check active deliveries specifically
+    const activeDeliveries = await this.deliveryRepository.find({
+      where: { 
+        driverId,
+        isCompleted: false 
+      },
+      relations: ['order'],
+      order: { createdAt: 'DESC' }
+    });
+
+    // Check driver status
+    const driver = await this.driverRepository.findOne({
+      where: { id: driverId },
+      relations: ['vehicles']
+    });
+
+    return {
+      driver: {
+        id: driver?.id,
+        isOnline: driver?.isOnline,
+        isActive: driver?.isActive,
+        vehicles: driver?.vehicles?.map(v => ({ id: v.id, vehicleType: v.vehicleType, status: v.status }))
+      },
+      allDeliveries: allDeliveries.map(d => ({
+        id: d.id,
+        status: d.status,
+        isCompleted: d.isCompleted,
+        orderId: d.orderId,
+        orderStatus: d.order?.status,
+        createdAt: d.createdAt,
+        acceptedAt: d.acceptedAt,
+        pickupTime: d.pickupTime,
+        dropoffTime: d.dropoffTime
+      })),
+      activeDeliveries: activeDeliveries.map(d => ({
+        id: d.id,
+        status: d.status,
+        isCompleted: d.isCompleted,
+        orderId: d.orderId,
+        orderStatus: d.order?.status,
+        createdAt: d.createdAt,
+        acceptedAt: d.acceptedAt,
+        pickupTime: d.pickupTime,
+        dropoffTime: d.dropoffTime
+      })),
+      canAcceptNewOrder: activeDeliveries.length === 0 && driver?.isOnline && driver?.isActive
     };
   }
 
@@ -427,6 +512,65 @@ export class DeliveryService {
     return await this.deliveryRepository.save(delivery);
   }
 
+  async reassignDeliveryToDriver(deliveryId: string, newDriverId: string) {
+    const delivery = await this.deliveryRepository.findOne({ 
+      where: { id: deliveryId },
+      relations: ['order', 'driver']
+    });
+    
+    if (!delivery) {
+      throw new NotFoundException('Delivery not found');
+    }
+
+    // Check if new driver exists and is active
+    const newDriver = await this.driverRepository.findOne({
+      where: { id: newDriverId, isActive: true },
+      relations: ['vehicles']
+    });
+
+    if (!newDriver) {
+      throw new BadRequestException('New driver not found or not active');
+    }
+
+    // Check if new driver is online
+    if (!newDriver.isOnline) {
+      throw new BadRequestException('New driver must be online');
+    }
+
+    // Check if new driver has valid vehicle for this delivery type
+    const deliveryTypeToVehicleType = {
+      STANDARD: ['BICYCLE'],
+      EXPRESS: ['MOTORCYCLE'],
+      SCHEDULED: ['BICYCLE', 'MOTORCYCLE'],
+    };
+    
+    const allowedVehicleTypes = deliveryTypeToVehicleType[delivery.order.deliveryType] || [];
+    const hasValidVehicle = newDriver.vehicles && newDriver.vehicles.some(v => allowedVehicleTypes.includes(v.vehicleType));
+    
+    if (!hasValidVehicle) {
+      throw new BadRequestException("New driver does not have a valid vehicle for this delivery type");
+    }
+
+    // Update delivery with new driver
+    delivery.driverId = newDriverId;
+    await this.deliveryRepository.save(delivery);
+
+    return {
+      message: 'Delivery reassigned successfully',
+      delivery: {
+        id: delivery.id,
+        driverId: delivery.driverId,
+        orderId: delivery.orderId,
+        status: delivery.status
+      },
+      newDriver: {
+        id: newDriver.id,
+        isOnline: newDriver.isOnline,
+        isActive: newDriver.isActive
+      }
+    };
+  }
+
   async findOne(id: string): Promise<Delivery> {
     const delivery = await this.deliveryRepository.findOne({
       where: { id },
@@ -464,16 +608,16 @@ export class DeliveryService {
         delivery.status = DeliveryStatus.IN_TRANSIT;
         break;
 
-      case DeliveryStatus.COMPLETED:
+      case DeliveryStatus.DELIVERED:
         if (delivery.status !== DeliveryStatus.IN_TRANSIT) {
           throw new BadRequestException('Delivery must be in transit first');
         }
-        delivery.status = DeliveryStatus.COMPLETED;
+        delivery.status = DeliveryStatus.DELIVERED;
         delivery.dropoffTime = now;
         break;
 
       case DeliveryStatus.CANCELLED:
-        if (delivery.status === DeliveryStatus.COMPLETED) {
+        if (delivery.status === DeliveryStatus.DELIVERED) {
           throw new BadRequestException('Cannot cancel completed delivery');
         }
         delivery.status = DeliveryStatus.CANCELLED;
@@ -481,7 +625,7 @@ export class DeliveryService {
         break;
 
       case DeliveryStatus.FAILED:
-        if (delivery.status === DeliveryStatus.COMPLETED) {
+        if (delivery.status === DeliveryStatus.DELIVERED) {
           throw new BadRequestException('Cannot mark completed delivery as failed');
         }
         delivery.status = DeliveryStatus.FAILED;
@@ -550,9 +694,57 @@ export class DeliveryService {
     return delivery;
   }
 
-  async startDelivery(deliveryId: string, driverId: string) {
+  async startDelivery(deliveryId: string, driverId: string): Promise<{ order: Order, otp: string, expiresAt: Date, receiverPhone: string, senderPhone: string, receiverName: string, destinationIndex: number | null, message: string }> {
     const delivery = await this.deliveryRepository.findOne({ where: { id: deliveryId }, relations: ['order'] });
     if (!delivery) throw new NotFoundException('Delivery not found');
+
+    // Check if delivery is already in transit and has existing OTP
+    if (delivery.status === DeliveryStatus.IN_TRANSIT) {
+      const existingOtp = await this.checkExistingOtp(deliveryId);
+      if (existingOtp) {
+        // Determine trip type and receiver for existing delivery
+        const { tripType, destinations } = delivery.order;
+        const senderPhone = delivery.order.senderPhone;
+        let receiverPhone;
+        let receiverName;
+        let usedDestinationIndex: number | null = null;
+
+        if (tripType === 'MULTI_DESTINATION' && Array.isArray(destinations) && destinations.length > 0) {
+          // Find first destination that is not delivered/completed
+          const pendingIdx = destinations.findIndex(dest =>
+            !['DELIVERED', 'COMPLETED'].includes((dest.deliveryStatus || dest.status || '').toUpperCase())
+          );
+          if (pendingIdx === -1) {
+            throw new BadRequestException('All destinations already completed');
+          }
+          const dest = destinations[pendingIdx];
+          receiverPhone = dest.recipientPhoneNumber;
+          receiverName = dest.recipientFullName;
+          usedDestinationIndex = pendingIdx;
+        } else {
+          receiverPhone = (delivery.order as any).receiverPhone || delivery.order.senderPhone;
+          receiverName = (delivery.order as any).receiverName || delivery.order.senderName;
+          usedDestinationIndex = null;
+        }
+
+        // Reload order with delivery relation
+        const updatedOrder = await this.orderRepository.findOne({
+          where: { id: delivery.order.id },
+          relations: ['delivery'],
+        });
+
+        return {
+          order: updatedOrder,
+          otp: existingOtp.otp,
+          expiresAt: existingOtp.expiresAt,
+          receiverPhone,
+          senderPhone,
+          receiverName,
+          destinationIndex: usedDestinationIndex,
+          message: 'Delivery already in transit. Using existing OTP.'
+        };
+      }
+    }
 
     delivery.status = DeliveryStatus.IN_TRANSIT;
     delivery.pickupTime = new Date();
@@ -623,7 +815,17 @@ export class DeliveryService {
       where: { id: delivery.order.id },
       relations: ['delivery'],
     });
-    return { order: updatedOrder };
+    
+    return { 
+      order: updatedOrder,
+      otp, // Include OTP in response for testing
+      expiresAt,
+      receiverPhone,
+      senderPhone,
+      receiverName,
+      destinationIndex: usedDestinationIndex,
+      message: 'Delivery started successfully. OTP sent to sender and receiver.'
+    };
   }
 
   async completeDeliveryWithOtp(deliveryId: string, otp: string, driverId: string, destinationIndex?: number) {
@@ -637,10 +839,12 @@ export class DeliveryService {
       },
       order: { expiresAt: 'DESC' },
     });
-    if (!otpRecord) throw new Error('Invalid or expired OTP');
+    if (!otpRecord) {
+      throw new BadRequestException('Invalid or expired OTP');
+    }
     // Check expiry at the time of completion
     if (otpRecord.expiresAt <= new Date()) {
-      throw new Error('Invalid or expired OTP');
+      throw new BadRequestException('Invalid or expired OTP');
     }
     // Mark this OTP as used and expired
     otpRecord.used = true;
@@ -652,7 +856,7 @@ export class DeliveryService {
     const delivery = await this.deliveryRepository.findOne({ where: { id: deliveryId }, relations: ['order'] });
     if (!delivery) throw new NotFoundException('Delivery not found');
 
-    delivery.status = DeliveryStatus.COMPLETED;
+    delivery.status = DeliveryStatus.DELIVERED;
     delivery.dropoffTime = new Date();
     delivery.isCompleted = true;
     // Before saving delivery, ensure orderId is set if order is present
@@ -718,6 +922,16 @@ export class DeliveryService {
   async resendStartDeliveryOtp(deliveryId: string, driverId: string) {
     const delivery = await this.deliveryRepository.findOne({ where: { id: deliveryId }, relations: ['order'] });
     if (!delivery) throw new NotFoundException('Delivery not found');
+    
+    console.log('Resend OTP Debug:', {
+      deliveryId,
+      providedDriverId: driverId,
+      deliveryDriverId: delivery.driverId,
+      deliveryStatus: delivery.status,
+      orderId: delivery.orderId
+    });
+    
+    // Ensure driver can only resend OTP for their own delivery
     if (delivery.driverId !== driverId) throw new BadRequestException('Not your delivery');
 
     // Find the latest unused OTP for this delivery
@@ -780,10 +994,17 @@ export class DeliveryService {
     if (!delivery.orderId && delivery.order) {
       delivery.orderId = delivery.order.id;
     }
-    console.log('Saving delivery:', delivery.id, 'orderId:', delivery.orderId, 'order:', delivery.order?.id);
     if (!delivery.orderId) {
       throw new BadRequestException('Cannot save delivery: orderId is missing and order relation is not loaded.');
     }
     return this.deliveryRepository.save(delivery);
+  }
+
+  async checkExistingOtp(deliveryId: string) {
+    const existingOtp = await this.deliveryOtpRepository.findOne({
+      where: { deliveryId, used: false },
+      order: { expiresAt: 'DESC' },
+    });
+    return existingOtp;
   }
 }

@@ -829,62 +829,6 @@ console.log("order data",createOrderDto)
   }
 
   /**
-   * Complete order (called by driver after delivery)
-   */
-  async completeOrder(orderId: string, driverId: string) {
-    const order = await this.orderRepository.findOne({
-      where: { id: orderId },
-      relations: ['delivery'],
-    });
-
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
-
-    // Find driver by userId (since driverId is actually the user ID from JWT)
-    const driver = await this.driverService.findByUserId(driverId);
-    if (!driver) {
-      throw new NotFoundException('Driver not found');
-    }
-
-    if (!order.delivery || order.delivery.driverId !== driver.id) {
-      throw new BadRequestException('Order is not assigned to this driver');
-    }
-
-    if (order.status !== OrderStatus.IN_TRANSIT && order.status !== OrderStatus.PICKED_UP) {
-      throw new BadRequestException('Order must be in transit or picked up to be completed');
-    }
-
-    // Update order status to DELIVERED
-    order.status = OrderStatus.DELIVERED;
-    order.completedAt = new Date();
-
-    // Update delivery status to COMPLETED
-    if (order.delivery) {
-      order.delivery.status = DeliveryStatus.COMPLETED;
-      order.delivery.isCompleted = true;
-      order.delivery.dropoffTime = new Date();
-      await this.deliveryService.updateDelivery(order.delivery.id, {
-        status: DeliveryStatus.COMPLETED,
-        isCompleted: true,
-        dropoffTime: new Date(),
-      });
-    }
-
-    await this.orderRepository.save(order);
-
-    return {
-      message: 'Order completed successfully',
-      order: {
-        id: order.id,
-        status: order.status,
-        completedAt: order.completedAt,
-        delivery: order.delivery,
-      },
-    };
-  }
-
-  /**
    * Rate delivery (called by customer after delivery)
    */
   async rateDelivery(orderId: string, customerId: string, rating: number, feedback?: string) {
@@ -1287,15 +1231,4 @@ console.log("order data",createOrderDto)
     };
   }
 
-  async pickupOrder(orderId: string, driverId: string) {
-    const order = await this.orderRepository.findOne({ where: { id: orderId }, relations: ['delivery'] });
-    if (!order) throw new NotFoundException('Order not found');
-    if (order.status !== OrderStatus.ACCEPTED) throw new BadRequestException('Order is not in accepted state');
-    if (!order.delivery || order.delivery.driverId !== driverId) throw new UnauthorizedException('Not your order');
-    order.status = OrderStatus.IN_TRANSIT;
-    await this.orderRepository.save(order);
-    order.delivery.status = DeliveryStatus.IN_TRANSIT;
-    await this.deliveryService.updateDelivery(order.delivery.id, { status: DeliveryStatus.IN_TRANSIT });
-    return order;
-  }
 }
