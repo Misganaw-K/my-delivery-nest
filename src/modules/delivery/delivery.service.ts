@@ -76,6 +76,14 @@ export class DeliveryService {
       .orderBy("order.createdAt", "DESC")
       .getMany();
 
+    // Defensive: filter out orders with missing or invalid status
+    const validStatuses = Object.values(OrderStatus);
+    const safeAvailableOrders = availableOrders.filter(order => {
+      if (!order.status) return false;
+      if (!validStatuses.includes(order.status)) return false;
+      return true;
+    });
+
     // Vehicle type mapping for delivery types
     const deliveryTypeToVehicleType = {
       STANDARD: ['BICYCLE'],
@@ -89,7 +97,7 @@ export class DeliveryService {
     const driverBalance = Number(driver.balance) || 0;
 
     // First filter orders by vehicle type
-    const vehicleTypeFilteredOrders = availableOrders.filter(order => {
+    const vehicleTypeFilteredOrders = safeAvailableOrders.filter(order => {
       const allowedVehicleTypes = deliveryTypeToVehicleType[order.deliveryType] || [];
       return driverVehicleTypes.some(type => allowedVehicleTypes.includes(type));
     });
@@ -395,28 +403,28 @@ export class DeliveryService {
   }
 
   async getDriverEarnings(driverId: string, startDate?: Date, endDate?: Date) {
-    const query = this.deliveryRepository
-      .createQueryBuilder("delivery")
-      .select("SUM(delivery.driverEarnings)", "totalEarnings")
-      .addSelect("COUNT(delivery.id)", "totalDeliveries")
-      .addSelect("AVG(delivery.driverEarnings)", "averageEarnings")
-      .where("delivery.driverId = :driverId", { driverId })
-      .andWhere("delivery.isCompleted = :isCompleted", { isCompleted: true })
+    // Fetch all deliveries for this driver with status DELIVERED
+    const qb = this.deliveryRepository.createQueryBuilder('delivery')
+      .where('delivery.driverId = :driverId', { driverId })
+      .andWhere('delivery.status = :status', { status: 'DELIVERED' });
 
     if (startDate && endDate) {
-      query.andWhere("delivery.deliveredAt BETWEEN :startDate AND :endDate", {
+      qb.andWhere('delivery.dropoffTime BETWEEN :startDate AND :endDate', {
         startDate,
         endDate,
-      })
+      });
     }
 
-    const result = await query.getRawOne()
+    const deliveries = await qb.getMany();
+    const totalEarnings = deliveries.reduce((sum, d) => sum + Number(d.driverEarnings || 0), 0);
+    const totalDeliveries = deliveries.length;
+    const averageEarnings = totalDeliveries > 0 ? totalEarnings / totalDeliveries : 0;
 
     return {
-      totalEarnings: Number.parseFloat(result.totalEarnings) || 0,
-      totalDeliveries: Number.parseInt(result.totalDeliveries) || 0,
-      averageEarnings: Number.parseFloat(result.averageEarnings) || 0,
-    }
+      totalEarnings,
+      totalDeliveries,
+      averageEarnings,
+    };
   }
 
   async getDriverEarningsByPeriod(driverId: string, period: "weekly" | "monthly" | "yearly") {
@@ -712,10 +720,10 @@ export class DeliveryService {
         if (tripType === 'MULTI_DESTINATION' && Array.isArray(destinations) && destinations.length > 0) {
           // Find first destination that is not delivered/completed
           const pendingIdx = destinations.findIndex(dest =>
-            !['DELIVERED', 'COMPLETED'].includes((dest.deliveryStatus || dest.status || '').toUpperCase())
+            (dest.deliveryStatus || dest.status || '').toUpperCase() !== 'DELIVERED'
           );
           if (pendingIdx === -1) {
-            throw new BadRequestException('All destinations already completed');
+            throw new BadRequestException('All destinations already delivered');
           }
           const dest = destinations[pendingIdx];
           receiverPhone = dest.recipientPhoneNumber;
@@ -773,10 +781,10 @@ export class DeliveryService {
     if (tripType === 'MULTI_DESTINATION' && Array.isArray(destinations) && destinations.length > 0) {
       // Find first destination that is not delivered/completed
       const pendingIdx = destinations.findIndex(dest =>
-        !['DELIVERED', 'COMPLETED'].includes((dest.deliveryStatus || dest.status || '').toUpperCase())
+        (dest.deliveryStatus || dest.status || '').toUpperCase() !== 'DELIVERED'
       );
       if (pendingIdx === -1) {
-        throw new BadRequestException('All destinations already completed');
+        throw new BadRequestException('All destinations already delivered');
       }
       const dest = destinations[pendingIdx];
       receiverPhone = dest.recipientPhoneNumber;
@@ -956,10 +964,10 @@ export class DeliveryService {
     if (tripType === 'MULTI_DESTINATION' && Array.isArray(destinations) && destinations.length > 0) {
       // Find first destination that is not delivered/completed
       const pendingIdx = destinations.findIndex(dest =>
-        !['DELIVERED', 'COMPLETED'].includes((dest.deliveryStatus || dest.status || '').toUpperCase())
+        (dest.deliveryStatus || dest.status || '').toUpperCase() !== 'DELIVERED'
       );
       if (pendingIdx === -1) {
-        throw new BadRequestException('All destinations already completed');
+        throw new BadRequestException('All destinations already delivered');
       }
       const dest = destinations[pendingIdx];
       receiverPhone = dest.recipientPhoneNumber;
@@ -990,6 +998,38 @@ export class DeliveryService {
     };
   }
 
+  async createDeliveryForDriverInitiatedOrder(order: Order, driverId: string): Promise<Delivery> {
+    // Check if delivery already exists for this order
+    const existing = await this.deliveryRepository.findOne({ where: { orderId: order.id } });
+    if (existing) return existing;
+
+    // Find driver
+    const driver = await this.driverRepository.findOne({ where: { id: driverId, isActive: true }, relations: ['vehicles'] });
+    if (!driver) throw new BadRequestException('Driver not found or not active');
+
+    // Create delivery
+    const delivery = this.deliveryRepository.create({
+      orderId: order.id,
+      driverId: driver.id,
+      status: DeliveryStatus.ACCEPTED,
+      acceptedAt: new Date(),
+      pickupLatitude: order.pickupLatitude,
+      pickupLongitude: order.pickupLongitude,
+      dropoffLatitude: order.deliveryLatitude,
+      dropoffLongitude: order.deliveryLongitude,
+      driverEarnings: this.calculateDriverEarnings(order.finalAmount),
+      destinationProgress: [],
+      isReturnTrip: false,
+    });
+    await this.deliveryRepository.save(delivery);
+
+    // Update order status
+    order.status = OrderStatus.ACCEPTED;
+    await this.orderRepository.save(order);
+
+    return delivery;
+  }
+
   private async safeSaveDelivery(delivery: Delivery) {
     if (!delivery.orderId && delivery.order) {
       delivery.orderId = delivery.order.id;
@@ -1006,5 +1046,42 @@ export class DeliveryService {
       order: { expiresAt: 'DESC' },
     });
     return existingOtp;
+  }
+
+  /**
+   * Fetch all deliveries for a driver with status DELIVERED and calculate earnings
+   */
+  async getDeliveredDeliveriesAndEarningsForDriver(driverId: string) {
+    const deliveries = await this.deliveryRepository.find({
+      where: { driverId, status: DeliveryStatus.DELIVERED },
+    });
+    const totalEarnings = deliveries.reduce((sum, d) => sum + Number(d.driverEarnings || 0), 0);
+    const totalDeliveries = deliveries.length;
+    const averageEarnings = totalDeliveries > 0 ? totalEarnings / totalDeliveries : 0;
+    return {
+      deliveries,
+      totalEarnings,
+      totalDeliveries,
+      averageEarnings,
+    };
+  }
+
+  /**
+   * Fetch all DELIVERED deliveries for a driver, join order, and calculate earnings from order.finalAmount
+   */
+  async getDeliveredDeliveriesAndOrderEarningsForDriver(driverId: string) {
+    const deliveries = await this.deliveryRepository.find({
+      where: { driverId, status: DeliveryStatus.DELIVERED },
+      relations: ['order'],
+    });
+    const totalEarnings = deliveries.reduce((sum, d) => sum + Number(d.order?.finalAmount || 0), 0);
+    const totalDeliveries = deliveries.length;
+    const averageEarnings = totalDeliveries > 0 ? totalEarnings / totalDeliveries : 0;
+    return {
+      deliveries,
+      totalEarnings,
+      totalDeliveries,
+      averageEarnings,
+    };
   }
 }
