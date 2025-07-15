@@ -38,6 +38,9 @@ export class Delivery {
   @Column({ default: false })
   isReturnTrip: boolean;
 
+  @Column({ type: 'int', nullable: true })
+  destinationIndex: number;
+
   @Column({ type: 'decimal', precision: 10, scale: 7, nullable: true })
   pickupLatitude: number;
 

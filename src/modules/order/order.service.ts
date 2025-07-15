@@ -153,7 +153,7 @@ console.log("order data",createOrderDto)
       }
       dto.destinations = dto.destinations.map(dest => ({
         ...dest,
-        deliveryStatus: dest.deliveryStatus || 'PENDING'
+        status: dest.status || 'PENDING'
       }));
     } else {
       if (!dto.receiverName || !dto.receiverPhone || !dto.receiverAddress) {
@@ -301,13 +301,19 @@ console.log("order data",createOrderDto)
       discount,
       estimatedDistance: totalDistance,
       estimatedDuration: Math.round(totalDistance * 3),
-      status: OrderStatus.PENDING,
+      status: role === 'driver' ? OrderStatus.ACCEPTED : OrderStatus.PENDING,
       isDriverInitiated: role === 'driver',
       customerId: customer.id,
       driverId: driverId || null,
     });
 
     await this.orderRepository.save(order);
+
+    let createdDelivery = null;
+    // If driver-initiated, create delivery with ACCEPTED status
+    if (role === 'driver' && driverId) {
+      createdDelivery = await this.deliveryService.createDeliveryForDriverInitiatedOrder(order, driverId);
+    }
 
     // If driver was assigned (admin flow), create delivery record via DeliveryService
     if (role === 'admin' && assignedDriver) {
@@ -327,7 +333,7 @@ console.log("order data",createOrderDto)
             : null,
           message: assignedDriver ? 'Order created and driver assigned' : 'Order created, no available drivers',
         }
-      : order;
+      : { ...order, delivery: createdDelivery };
   }
 
   async createDriverInitiatedOrder(driverId: string, createDriverInitiatedOrderDto: CreateDriverInitiatedOrderDto) {
@@ -494,7 +500,7 @@ console.log("order data",createOrderDto)
   async cancelOrder(orderId: string, customerId: string, cancellationReason?: string) {
     const order = await this.orderRepository.findOne({
       where: { id: orderId, customerId },
-      relations: ['delivery'],
+      relations: ['deliveries'],
     });
 
     if (!order) {
@@ -505,7 +511,7 @@ console.log("order data",createOrderDto)
       throw new BadRequestException('Cannot cancel order in current status');
     }
 
-    if (order.delivery) {
+    if (order.deliveries && order.deliveries.length > 0) {
       throw new BadRequestException('Cannot cancel order that has been accepted by a driver');
     }
 
@@ -519,7 +525,7 @@ console.log("order data",createOrderDto)
   async acceptOrder(orderId: string, driverId: string) {
     const order = await this.orderRepository.findOne({
       where: { id: orderId },
-      relations: ['delivery'],
+      relations: ['deliveries'],
     });
 
     if (!order) {
@@ -530,7 +536,7 @@ console.log("order data",createOrderDto)
       throw new BadRequestException('Order is not available for acceptance');
     }
 
-    if (order.delivery) {
+    if (order.deliveries && order.deliveries.length > 0) {
       throw new BadRequestException('Order has already been accepted by another driver');
     }
     const driver = await this.driverService.findByUserId(driverId);
@@ -612,7 +618,7 @@ console.log("order data",createOrderDto)
   async confirmOrder(orderId: string) {
     const order = await this.orderRepository.findOne({
       where: { id: orderId },
-      relations: ['delivery'],
+      relations: ['deliveries'],
     });
 
     if (!order) {
@@ -623,7 +629,7 @@ console.log("order data",createOrderDto)
       throw new BadRequestException('Only pending orders can be confirmed');
     }
 
-    if (order.delivery) {
+    if (order.deliveries && order.deliveries.length > 0) {
       throw new BadRequestException('Order has already been assigned to a driver');
     }
 

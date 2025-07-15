@@ -7,6 +7,7 @@ import {
   ManyToOne,
   JoinColumn,
   OneToOne,
+  OneToMany,
 } from "typeorm"
 import { Customer } from "../../customer/entities/customer.entity"
 import { Driver } from "../../driver/entities/driver.entity"
@@ -207,9 +208,9 @@ export class Order {
   @JoinColumn({ name: "driverId" })
   driver: Driver
 
-  @OneToOne(
+  @OneToMany(
     () => Delivery,
     (delivery) => delivery.order,
   )
-  delivery: Delivery
+  deliveries: Delivery[]
 }

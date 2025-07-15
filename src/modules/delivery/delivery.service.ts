@@ -159,7 +159,7 @@ export class DeliveryService {
     };
   }
 
-  async acceptOrder(orderId: string, driverId: string): Promise<{ delivery: Delivery, order: Order, otp?: string, expiresAt?: Date, receiverPhone?: string, senderPhone?: string, receiverName?: string, destinationIndex?: number | null, message?: string }> {
+  async acceptOrder(orderId: string, driverId: string): Promise<any> {
     if (!orderId) {
       throw new BadRequestException('orderId is required and was not provided');
     }
@@ -176,11 +176,11 @@ export class DeliveryService {
       if (!order) {
         throw new BadRequestException("Order not found, not available, or already accepted/cancelled");
       }
-      // 2. Check for existing delivery for this order
-      const existingDelivery = await manager.getRepository(Delivery).findOne({
+      // 2. Check for existing deliveries for this order
+      const existingDeliveries = await manager.getRepository(Delivery).find({
         where: { orderId: order.id }
       });
-      if (existingDelivery) {
+      if (existingDeliveries.length > 0) {
         throw new BadRequestException("Order already assigned to driver");
       }
       // Find driver by userId (logged-in user) and include vehicles
@@ -208,30 +208,74 @@ export class DeliveryService {
       if (!hasValidVehicle) {
         throw new BadRequestException("Driver does not have a valid vehicle for this delivery type");
       }
-      // Create delivery
-      const delivery = manager.getRepository(Delivery).create({
-        orderId: order.id,
-        driverId: driver.id,
-        status: DeliveryStatus.ACCEPTED,
-        acceptedAt: new Date(),
-        pickupLatitude: order.pickupLatitude,
-        pickupLongitude: order.pickupLongitude,
-        dropoffLatitude: order.deliveryLatitude,
-        dropoffLongitude: order.deliveryLongitude,
-        driverEarnings: this.calculateDriverEarnings(order.finalAmount),
-        destinationProgress: [],
-        isReturnTrip: false,
-      });
-      await manager.getRepository(Delivery).save(delivery);
-      // Update order status
-      order.status = OrderStatus.ACCEPTED;
-      await manager.getRepository(Order).save(order);
-      // Reload order with delivery relation
-      const updatedOrder = await manager.getRepository(Order).findOne({
-        where: { id: order.id },
-        relations: ['delivery'],
-      });
-      return { delivery, order: updatedOrder };
+
+      // Handle multi-destination orders
+      if (order.tripType === 'MULTI_DESTINATION' && order.destinations && order.destinations.length > 0) {
+        console.log(`Creating ${order.destinations.length} deliveries for multi-destination order`);
+        
+        // Create separate delivery for each destination
+        const deliveries = [];
+        for (let i = 0; i < order.destinations.length; i++) {
+          const destination = order.destinations[i];
+          console.log(`Creating delivery for destination ${i}:`, destination);
+          
+          const delivery = manager.getRepository(Delivery).create({
+            orderId: order.id,
+            driverId: driver.id,
+            status: DeliveryStatus.ACCEPTED,
+            acceptedAt: new Date(),
+            pickupLatitude: order.pickupLatitude,
+            pickupLongitude: order.pickupLongitude,
+            dropoffLatitude: destination.latitude || order.deliveryLatitude,
+            dropoffLongitude: destination.longitude || order.deliveryLongitude,
+            driverEarnings: this.calculateDriverEarnings(order.finalAmount / order.destinations.length), // Split earnings
+            destinationProgress: [],
+            isReturnTrip: false,
+            destinationIndex: i, // Track which destination this delivery is for
+          });
+          const savedDelivery = await manager.getRepository(Delivery).save(delivery);
+          deliveries.push({ ...savedDelivery, order });
+          
+          // Update destination status to ACCEPTED (using only 'status' field)
+          if (order.destinations[i]) {
+            order.destinations[i].status = 'ACCEPTED';
+          }
+        }
+        
+        // Update order status
+        order.status = OrderStatus.ACCEPTED;
+        await manager.getRepository(Order).save(order);
+        
+        console.log(`Created ${deliveries.length} deliveries for order ${orderId}`);
+        
+        // Return all deliveries with order populated (uniform response)
+        return { 
+          deliveries,
+          message: `Order accepted. Created ${deliveries.length} deliveries for ${order.destinations.length} destinations.`
+        };
+      } else {
+        // Single destination order - create one delivery
+        const delivery = manager.getRepository(Delivery).create({
+          orderId: order.id,
+          driverId: driver.id,
+          status: DeliveryStatus.ACCEPTED,
+          acceptedAt: new Date(),
+          pickupLatitude: order.pickupLatitude,
+          pickupLongitude: order.pickupLongitude,
+          dropoffLatitude: order.deliveryLatitude,
+          dropoffLongitude: order.deliveryLongitude,
+          driverEarnings: this.calculateDriverEarnings(order.finalAmount),
+          destinationProgress: [],
+          isReturnTrip: false,
+          destinationIndex: null, // No destination index for single destination orders
+        });
+        await manager.getRepository(Delivery).save(delivery);
+        // Update order status
+        order.status = OrderStatus.ACCEPTED;
+        await manager.getRepository(Order).save(order);
+        // Return delivery with order populated, wrapped in a 'delivery' property
+        return { delivery: { ...delivery, order } };
+      }
     });
   }
 
@@ -340,6 +384,7 @@ export class DeliveryService {
         isCompleted: false,
       },
       relations: ['order'],
+      order: { destinationIndex: 'ASC' } // For multi-destination, get the first pending one
     });
 
     return activeDelivery;
@@ -403,9 +448,31 @@ export class DeliveryService {
   }
 
   async getDriverEarnings(driverId: string, startDate?: Date, endDate?: Date) {
+    console.log('=== DRIVER EARNINGS DEBUG ===');
+    console.log('Input driverId:', driverId);
+    
+    // First, let's check if this is a user ID and find the actual driver ID
+    const driver = await this.driverRepository.findOne({ 
+      where: { id: driverId },
+      select: ['id', 'userId']
+    });
+    
+    if (!driver) {
+      console.log('Driver not found with ID:', driverId);
+      return {
+        driverEarnings: 0,
+        totalDeliveredOrdersAmount: 0,
+        totalDeliveries: 0,
+        averageEarnings: 0,
+      };
+    }
+    
+    console.log('Found driver:', { id: driver.id, userId: driver.userId });
+    
     // Fetch all deliveries for this driver with status DELIVERED
     const qb = this.deliveryRepository.createQueryBuilder('delivery')
-      .where('delivery.driverId = :driverId', { driverId })
+      .leftJoinAndSelect('delivery.order', 'order')
+      .where('delivery.driverId = :driverId', { driverId: driver.id })
       .andWhere('delivery.status = :status', { status: 'DELIVERED' });
 
     if (startDate && endDate) {
@@ -415,13 +482,39 @@ export class DeliveryService {
       });
     }
 
+    // Log the generated SQL query
+    console.log('Generated SQL:', qb.getSql());
+    console.log('Query parameters:', qb.getParameters());
+
     const deliveries = await qb.getMany();
-    const totalEarnings = deliveries.reduce((sum, d) => sum + Number(d.driverEarnings || 0), 0);
+    
+    // Debug logging
+    console.log('Total deliveries found:', deliveries.length);
+    console.log('All deliveries for this driver:');
+    deliveries.forEach((d, index) => {
+      console.log(`  ${index + 1}. Delivery ID: ${d.id}, Order ID: ${d.orderId}, Order Amount: ${d.order?.finalAmount}, Driver Earnings: ${d.driverEarnings}, Status: ${d.status}`);
+    });
+    
+    const driverEarnings = deliveries.reduce((sum, d) => sum + Number(d.driverEarnings || 0), 0);
+    const totalDeliveredOrdersAmount = deliveries.reduce((sum, d) => {
+      const orderAmount = Number(d.order?.finalAmount || 0);
+      console.log(`Adding delivery ${d.id}: order.finalAmount = ${orderAmount}`);
+      return sum + orderAmount;
+    }, 0);
     const totalDeliveries = deliveries.length;
-    const averageEarnings = totalDeliveries > 0 ? totalEarnings / totalDeliveries : 0;
+    const averageEarnings = totalDeliveries > 0 ? driverEarnings / totalDeliveries : 0;
+
+    console.log('Final calculation:', {
+      driverEarnings,
+      totalDeliveredOrdersAmount,
+      totalDeliveries,
+      averageEarnings
+    });
+    console.log('=== END DEBUG ===');
 
     return {
-      totalEarnings,
+      driverEarnings,
+      totalDeliveredOrdersAmount,
       totalDeliveries,
       averageEarnings,
     };
@@ -446,10 +539,12 @@ export class DeliveryService {
         break
     }
 
+    // Join with order to get finalAmount
     const earnings = await this.deliveryRepository
       .createQueryBuilder("delivery")
+      .leftJoinAndSelect("delivery.order", "order")
       .select(`DATE_TRUNC('${groupBy}', delivery.dropoffTime)`, "period")
-      .addSelect("SUM(delivery.driverEarnings)", "earnings")
+      .addSelect("SUM(order.finalAmount)", "earnings")
       .addSelect("COUNT(delivery.id)", "deliveries")
       .where("delivery.driverId = :driverId", { driverId })
       .andWhere("delivery.isCompleted = :isCompleted", { isCompleted: true })
@@ -702,54 +797,57 @@ export class DeliveryService {
     return delivery;
   }
 
-  async startDelivery(deliveryId: string, driverId: string): Promise<{ order: Order, otp: string, expiresAt: Date, receiverPhone: string, senderPhone: string, receiverName: string, destinationIndex: number | null, message: string }> {
+  async startDelivery(deliveryId: string, driverId: string): Promise<any> {
     const delivery = await this.deliveryRepository.findOne({ where: { id: deliveryId }, relations: ['order'] });
     if (!delivery) throw new NotFoundException('Delivery not found');
 
+    // For multi-destination orders, check if this delivery is for a specific destination
+    if (delivery.order.tripType === 'MULTI_DESTINATION' && delivery.destinationIndex !== null) {
+      const destination = delivery.order.destinations[delivery.destinationIndex];
+      if (!destination) {
+        throw new BadRequestException('Destination not found for this delivery');
+      }
+      
+      // Check if this destination is already delivered
+      if (destination.status === 'DELIVERED') {
+        throw new BadRequestException('This destination has already been delivered');
+      }
+      
+      console.log(`Starting delivery for destination ${delivery.destinationIndex}:`, destination);
+    }
+
     // Check if delivery is already in transit and has existing OTP
     if (delivery.status === DeliveryStatus.IN_TRANSIT) {
-      const existingOtp = await this.checkExistingOtp(deliveryId);
+      const existingOtp = await this.checkExistingOtp(deliveryId, delivery.destinationIndex);
       if (existingOtp) {
-        // Determine trip type and receiver for existing delivery
-        const { tripType, destinations } = delivery.order;
-        const senderPhone = delivery.order.senderPhone;
+        // Determine receiver for existing delivery
         let receiverPhone;
         let receiverName;
         let usedDestinationIndex: number | null = null;
 
-        if (tripType === 'MULTI_DESTINATION' && Array.isArray(destinations) && destinations.length > 0) {
-          // Find first destination that is not delivered/completed
-          const pendingIdx = destinations.findIndex(dest =>
-            (dest.deliveryStatus || dest.status || '').toUpperCase() !== 'DELIVERED'
-          );
-          if (pendingIdx === -1) {
-            throw new BadRequestException('All destinations already delivered');
-          }
-          const dest = destinations[pendingIdx];
-          receiverPhone = dest.recipientPhoneNumber;
-          receiverName = dest.recipientFullName;
-          usedDestinationIndex = pendingIdx;
+        if (delivery.order.tripType === 'MULTI_DESTINATION' && delivery.destinationIndex !== null) {
+          const destination = delivery.order.destinations[delivery.destinationIndex];
+          receiverPhone = destination.recipientPhoneNumber;
+          receiverName = destination.recipientFullName;
+          usedDestinationIndex = delivery.destinationIndex;
         } else {
           receiverPhone = (delivery.order as any).receiverPhone || delivery.order.senderPhone;
           receiverName = (delivery.order as any).receiverName || delivery.order.senderName;
           usedDestinationIndex = null;
         }
 
-        // Reload order with delivery relation
-        const updatedOrder = await this.orderRepository.findOne({
-          where: { id: delivery.order.id },
-          relations: ['delivery'],
-        });
-
         return {
-          order: updatedOrder,
-          otp: existingOtp.otp,
-          expiresAt: existingOtp.expiresAt,
-          receiverPhone,
-          senderPhone,
-          receiverName,
-          destinationIndex: usedDestinationIndex,
-          message: 'Delivery already in transit. Using existing OTP.'
+          delivery: {
+            ...delivery,
+            order: delivery.order,
+            otp: existingOtp.otp,
+            expiresAt: existingOtp.expiresAt,
+            receiverPhone,
+            senderPhone: delivery.order.senderPhone,
+            receiverName,
+            destinationIndex: usedDestinationIndex,
+            message: 'Delivery already in transit. Using existing OTP.'
+          }
         };
       }
     }
@@ -771,29 +869,23 @@ export class DeliveryService {
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 min expiry
 
-    // Determine trip type and receiver
-    const { tripType, destinations } = delivery.order;
-    const senderPhone = delivery.order.senderPhone;
+    // Determine receiver based on delivery type
     let receiverPhone;
     let receiverName;
     let usedDestinationIndex: number | null = null;
 
-    if (tripType === 'MULTI_DESTINATION' && Array.isArray(destinations) && destinations.length > 0) {
-      // Find first destination that is not delivered/completed
-      const pendingIdx = destinations.findIndex(dest =>
-        (dest.deliveryStatus || dest.status || '').toUpperCase() !== 'DELIVERED'
-      );
-      if (pendingIdx === -1) {
-        throw new BadRequestException('All destinations already delivered');
-      }
-      const dest = destinations[pendingIdx];
-      receiverPhone = dest.recipientPhoneNumber;
-      receiverName = dest.recipientFullName;
-      usedDestinationIndex = pendingIdx;
+    if (delivery.order.tripType === 'MULTI_DESTINATION' && delivery.destinationIndex !== null) {
+      const destination = delivery.order.destinations[delivery.destinationIndex];
+      receiverPhone = destination.recipientPhoneNumber;
+      receiverName = destination.recipientFullName;
+      usedDestinationIndex = delivery.destinationIndex;
+      
+      console.log(`Generating OTP for destination ${delivery.destinationIndex}: ${receiverName} (${receiverPhone})`);
+      
       // Save OTP with destinationIndex
       await this.deliveryOtpRepository.save({
         deliveryId,
-        destinationIndex: pendingIdx,
+        destinationIndex: delivery.destinationIndex,
         otp,
         expiresAt,
         used: false,
@@ -813,30 +905,27 @@ export class DeliveryService {
 
     // Send SMS to both sender and receiver with the same message
     const message = `Your OTP to start the trip is: ${otp}`;
-    await this.notificationService.sendSms(senderPhone, message, otp);
-    if (receiverPhone && receiverPhone !== senderPhone) {
+    await this.notificationService.sendSms(delivery.order.senderPhone, message, otp);
+    if (receiverPhone && receiverPhone !== delivery.order.senderPhone) {
       await this.notificationService.sendSms(receiverPhone, message, otp);
     }
-
-    // Reload order with delivery relation
-    const updatedOrder = await this.orderRepository.findOne({
-      where: { id: delivery.order.id },
-      relations: ['delivery'],
-    });
     
-    return { 
-      order: updatedOrder,
-      otp, // Include OTP in response for testing
-      expiresAt,
-      receiverPhone,
-      senderPhone,
-      receiverName,
-      destinationIndex: usedDestinationIndex,
-      message: 'Delivery started successfully. OTP sent to sender and receiver.'
+    return {
+      delivery: {
+        ...delivery,
+        order: delivery.order,
+        otp, // Include OTP in response for testing
+        expiresAt,
+        receiverPhone,
+        senderPhone: delivery.order.senderPhone,
+        receiverName,
+        destinationIndex: usedDestinationIndex,
+        message: 'Delivery started successfully. OTP sent to sender and receiver.'
+      }
     };
   }
 
-  async completeDeliveryWithOtp(deliveryId: string, otp: string, driverId: string, destinationIndex?: number) {
+  async completeDeliveryWithOtp(deliveryId: string, otp: string, driverId: string, destinationIndex?: number): Promise<any> {
     // Find the latest unused OTP for this delivery and destinationIndex (if provided)
     const otpRecord = await this.deliveryOtpRepository.findOne({
       where: {
@@ -873,24 +962,43 @@ export class DeliveryService {
     }
     await this.safeSaveDelivery(delivery);
 
-    // Update order status to DELIVERED and set completedAt
-    if (delivery.order) {
+    // For multi-destination orders, update the specific destination status
+    if (delivery.order.tripType === 'MULTI_DESTINATION' && delivery.destinationIndex !== null) {
+      if (delivery.order.destinations[delivery.destinationIndex]) {
+        delivery.order.destinations[delivery.destinationIndex].status = 'DELIVERED';
+        console.log(`Marked destination ${delivery.destinationIndex} as DELIVERED`);
+      }
+      
+      // Check if all destinations are delivered
+      const allDelivered = delivery.order.destinations.every(dest => 
+        dest.status === 'DELIVERED'
+      );
+      
+      console.log(`All destinations delivered: ${allDelivered}`);
+      console.log('Destination statuses:', delivery.order.destinations.map((d, i) => `${i}: ${d.status}`));
+      
+      if (allDelivered) {
+        // All destinations delivered, mark order as completed
+        delivery.order.status = OrderStatus.DELIVERED;
+        delivery.order.completedAt = delivery.dropoffTime;
+        console.log('All destinations completed. Marking order as DELIVERED.');
+      }
+    } else {
+      // Single destination order - mark as delivered
       delivery.order.status = OrderStatus.DELIVERED;
       delivery.order.completedAt = delivery.dropoffTime;
-      await this.orderRepository.save(delivery.order);
     }
 
-    // Reload order with delivery relation
-    const updatedOrder = await this.orderRepository.findOne({
-      where: { id: delivery.order.id },
-      relations: ['delivery'],
-    });
+    await this.orderRepository.save(delivery.order);
 
     return {
-      message: 'Delivery completed successfully',
-      order: updatedOrder,
-      completedAt: delivery.dropoffTime,
-      status: delivery.status,
+      delivery: {
+        ...delivery,
+        order: delivery.order,
+        message: 'Delivery completed successfully',
+        completedAt: delivery.dropoffTime,
+        status: delivery.status,
+      }
     };
   }
 
@@ -936,15 +1044,20 @@ export class DeliveryService {
       providedDriverId: driverId,
       deliveryDriverId: delivery.driverId,
       deliveryStatus: delivery.status,
-      orderId: delivery.orderId
+      orderId: delivery.orderId,
+      destinationIndex: delivery.destinationIndex
     });
     
     // Ensure driver can only resend OTP for their own delivery
     if (delivery.driverId !== driverId) throw new BadRequestException('Not your delivery');
 
-    // Find the latest unused OTP for this delivery
+    // Find the latest unused OTP for this delivery and destinationIndex
     const otpRecord = await this.deliveryOtpRepository.findOne({
-      where: { deliveryId, used: false },
+      where: { 
+        deliveryId, 
+        used: false,
+        destinationIndex: delivery.destinationIndex 
+      },
       order: { expiresAt: 'DESC' },
     });
     if (!otpRecord) throw new BadRequestException('No OTP to resend. Start the delivery first.');
@@ -954,25 +1067,18 @@ export class DeliveryService {
     otpRecord.expiresAt = newExpiresAt;
     await this.deliveryOtpRepository.save(otpRecord);
 
-    // Determine trip type and receiver
-    const { tripType, destinations } = delivery.order;
-    const senderPhone = delivery.order.senderPhone;
+    // Determine receiver based on delivery type
     let receiverPhone;
     let receiverName;
     let usedDestinationIndex: number | null = null;
 
-    if (tripType === 'MULTI_DESTINATION' && Array.isArray(destinations) && destinations.length > 0) {
-      // Find first destination that is not delivered/completed
-      const pendingIdx = destinations.findIndex(dest =>
-        (dest.deliveryStatus || dest.status || '').toUpperCase() !== 'DELIVERED'
-      );
-      if (pendingIdx === -1) {
-        throw new BadRequestException('All destinations already delivered');
-      }
-      const dest = destinations[pendingIdx];
-      receiverPhone = dest.recipientPhoneNumber;
-      receiverName = dest.recipientFullName;
-      usedDestinationIndex = pendingIdx;
+    if (delivery.order.tripType === 'MULTI_DESTINATION' && delivery.destinationIndex !== null) {
+      const destination = delivery.order.destinations[delivery.destinationIndex];
+      receiverPhone = destination.recipientPhoneNumber;
+      receiverName = destination.recipientFullName;
+      usedDestinationIndex = delivery.destinationIndex;
+      
+      console.log(`Resending OTP for destination ${delivery.destinationIndex}: ${receiverName} (${receiverPhone})`);
     } else {
       receiverPhone = (delivery.order as any).receiverPhone || delivery.order.senderPhone;
       receiverName = (delivery.order as any).receiverName || delivery.order.senderName;
@@ -981,8 +1087,8 @@ export class DeliveryService {
 
     // Resend SMS to both sender and receiver
     const message = `Your OTP to start the trip is: ${otpRecord.otp}`;
-    await this.notificationService.sendSms(senderPhone, message, otpRecord.otp);
-    if (receiverPhone && receiverPhone !== senderPhone) {
+    await this.notificationService.sendSms(delivery.order.senderPhone, message, otpRecord.otp);
+    if (receiverPhone && receiverPhone !== delivery.order.senderPhone) {
       await this.notificationService.sendSms(receiverPhone, message, otpRecord.otp);
     }
 
@@ -992,14 +1098,14 @@ export class DeliveryService {
       deliveryId,
       otp: otpRecord.otp,
       receiverPhone,
-      senderPhone,
+      senderPhone: delivery.order.senderPhone,
       receiverName,
       destinationIndex: usedDestinationIndex,
     };
   }
 
-  async createDeliveryForDriverInitiatedOrder(order: Order, driverId: string): Promise<Delivery> {
-    // Check if delivery already exists for this order
+  async createDeliveryForDriverInitiatedOrder(order: Order, driverId: string): Promise<any> {
+    // Check if deliveries already exist for this order
     const existing = await this.deliveryRepository.findOne({ where: { orderId: order.id } });
     if (existing) return existing;
 
@@ -1007,27 +1113,74 @@ export class DeliveryService {
     const driver = await this.driverRepository.findOne({ where: { id: driverId, isActive: true }, relations: ['vehicles'] });
     if (!driver) throw new BadRequestException('Driver not found or not active');
 
-    // Create delivery
-    const delivery = this.deliveryRepository.create({
-      orderId: order.id,
-      driverId: driver.id,
-      status: DeliveryStatus.ACCEPTED,
-      acceptedAt: new Date(),
-      pickupLatitude: order.pickupLatitude,
-      pickupLongitude: order.pickupLongitude,
-      dropoffLatitude: order.deliveryLatitude,
-      dropoffLongitude: order.deliveryLongitude,
-      driverEarnings: this.calculateDriverEarnings(order.finalAmount),
-      destinationProgress: [],
-      isReturnTrip: false,
-    });
-    await this.deliveryRepository.save(delivery);
+    // Handle multi-destination orders
+    if (order.tripType === 'MULTI_DESTINATION' && order.destinations && order.destinations.length > 0) {
+      console.log(`Creating ${order.destinations.length} deliveries for driver-initiated multi-destination order`);
+      
+      // Create separate delivery for each destination
+      const deliveries = [];
+      for (let i = 0; i < order.destinations.length; i++) {
+        const destination = order.destinations[i];
+        console.log(`Creating delivery for destination ${i}:`, destination);
+        
+        const delivery = this.deliveryRepository.create({
+          orderId: order.id,
+          driverId: driver.id,
+          status: DeliveryStatus.ACCEPTED,
+          acceptedAt: new Date(),
+          pickupLatitude: order.pickupLatitude,
+          pickupLongitude: order.pickupLongitude,
+          dropoffLatitude: destination.latitude || order.deliveryLatitude,
+          dropoffLongitude: destination.longitude || order.deliveryLongitude,
+          driverEarnings: this.calculateDriverEarnings(order.finalAmount / order.destinations.length), // Split earnings
+          destinationProgress: [],
+          isReturnTrip: false,
+          destinationIndex: i, // Track which destination this delivery is for
+        });
+        const savedDelivery = await this.deliveryRepository.save(delivery);
+        deliveries.push({ ...savedDelivery, order });
+        
+        // Update destination status to ACCEPTED (using only 'status' field)
+        if (order.destinations[i]) {
+          order.destinations[i].status = 'ACCEPTED';
+        }
+      }
+      
+      // Update order status
+      order.status = OrderStatus.ACCEPTED;
+      await this.orderRepository.save(order);
+      
+      console.log(`Created ${deliveries.length} deliveries for driver-initiated order ${order.id}`);
+      
+      // Return all deliveries with order populated
+      return { 
+        deliveries,
+        message: `Driver-initiated order created. Created ${deliveries.length} deliveries for ${order.destinations.length} destinations.`
+      };
+    } else {
+      // Single destination order - create one delivery
+      const delivery = this.deliveryRepository.create({
+        orderId: order.id,
+        driverId: driver.id,
+        status: DeliveryStatus.ACCEPTED,
+        acceptedAt: new Date(),
+        pickupLatitude: order.pickupLatitude,
+        pickupLongitude: order.pickupLongitude,
+        dropoffLatitude: order.deliveryLatitude,
+        dropoffLongitude: order.deliveryLongitude,
+        driverEarnings: this.calculateDriverEarnings(order.finalAmount),
+        destinationProgress: [],
+        isReturnTrip: false,
+        destinationIndex: null, // No destination index for single destination orders
+      });
+      await this.deliveryRepository.save(delivery);
 
-    // Update order status
-    order.status = OrderStatus.ACCEPTED;
-    await this.orderRepository.save(order);
+      // Update order status
+      order.status = OrderStatus.ACCEPTED;
+      await this.orderRepository.save(order);
 
-    return delivery;
+      return { delivery: { ...delivery, order } };
+    }
   }
 
   private async safeSaveDelivery(delivery: Delivery) {
@@ -1040,11 +1193,19 @@ export class DeliveryService {
     return this.deliveryRepository.save(delivery);
   }
 
-  async checkExistingOtp(deliveryId: string) {
-    const existingOtp = await this.deliveryOtpRepository.findOne({
-      where: { deliveryId, used: false },
-      order: { expiresAt: 'DESC' },
-    });
+  async checkExistingOtp(deliveryId: string, destinationIndex?: number) {
+    const query = this.deliveryOtpRepository.createQueryBuilder('otp')
+      .where('otp.deliveryId = :deliveryId', { deliveryId });
+
+    if (destinationIndex !== undefined) {
+      query.andWhere('otp.destinationIndex = :destinationIndex', { destinationIndex });
+    }
+
+    query.andWhere('otp.used = :used', { used: false });
+    query.orderBy('otp.expiresAt', 'DESC');
+    query.limit(1);
+
+    const existingOtp = await query.getOne();
     return existingOtp;
   }
 
@@ -1082,6 +1243,103 @@ export class DeliveryService {
       totalEarnings,
       totalDeliveries,
       averageEarnings,
+    };
+  }
+
+  /**
+   * Get the total price (finalAmount) of all delivered orders for a driver
+   */
+  async getDeliveredOrdersTotalAmount(driverId: string): Promise<{ totalAmount: number }> {
+    const deliveries = await this.deliveryRepository.find({
+      where: { driverId, status: DeliveryStatus.DELIVERED },
+      relations: ['order'],
+    });
+    const totalAmount = deliveries.reduce((sum, d) => sum + Number(d.order?.finalAmount || 0), 0);
+    return { totalAmount };
+  }
+
+  /**
+   * Get all deliveries for a specific order (useful for multi-destination orders)
+   */
+  async getDeliveriesForOrder(orderId: string): Promise<Delivery[]> {
+    const deliveries = await this.deliveryRepository.find({
+      where: { orderId },
+      relations: ['order'],
+      order: { destinationIndex: 'ASC' }
+    });
+    return deliveries;
+  }
+
+  /**
+   * Get the next pending delivery for a multi-destination order
+   */
+  async getNextPendingDeliveryForOrder(orderId: string): Promise<Delivery | null> {
+    const deliveries = await this.deliveryRepository.find({
+      where: { 
+        orderId,
+        status: DeliveryStatus.ACCEPTED // Not yet started
+      },
+      relations: ['order'],
+      order: { destinationIndex: 'ASC' }
+    });
+    
+    return deliveries.length > 0 ? deliveries[0] : null;
+  }
+
+  /**
+   * Get delivery status for a specific destination in a multi-destination order
+   */
+  async getDeliveryStatusForDestination(orderId: string, destinationIndex: number): Promise<{
+    delivery: Delivery | null;
+    destination: any;
+    status: string;
+  }> {
+    const delivery = await this.deliveryRepository.findOne({
+      where: { 
+        orderId,
+        destinationIndex 
+      },
+      relations: ['order']
+    });
+
+    if (!delivery) {
+      return {
+        delivery: null,
+        destination: null,
+        status: 'NOT_FOUND'
+      };
+    }
+
+    const destination = delivery.order.destinations[destinationIndex];
+    
+    return {
+      delivery,
+      destination,
+      status: delivery.status
+    };
+  }
+
+  /**
+   * Get driver earnings summary - both driver earnings and total delivered orders amount
+   */
+  async getDriverEarningsSummary(driverId: string): Promise<{
+    driverEarnings: number;
+    totalDeliveredOrdersAmount: number;
+    totalDeliveries: number;
+  }> {
+    const deliveries = await this.deliveryRepository.find({
+      where: { driverId, status: DeliveryStatus.DELIVERED },
+      relations: ['order'],
+    });
+    
+    const driverEarnings = deliveries.reduce((sum, d) => sum + Number(d.driverEarnings || 0), 0);
+    const totalDeliveredOrdersAmount = deliveries.reduce((sum, d) => sum + Number(d.order?.finalAmount || 0), 0);
+    const totalDeliveries = deliveries.length;
+    
+    return {
+      driverEarnings,
+      totalDeliveredOrdersAmount,
+      totalDeliveries,
     };
   }
 }
