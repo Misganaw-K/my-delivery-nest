@@ -46,6 +46,7 @@ export class DeliveryService {
         reason: "Driver not found or not active"
       };
     }
+    // Ensure driver is online before proceeding (already enforced)
     if (!driver.isOnline) {
       return {
         orders: [],
@@ -66,13 +67,14 @@ export class DeliveryService {
       };
     }
 
+    // Only fetch orders in PENDING status (already enforced in query below)
     // Fetch available orders
     const availableOrders = await this.orderRepository
       .createQueryBuilder("order")
       .leftJoinAndSelect("order.customer", "customer")
       .leftJoin("order.deliveries", "delivery")
-      .where("order.status = :status", { status: OrderStatus.PENDING })
-      .andWhere("delivery.id IS NULL")
+      .where("order.status = :status", { status: OrderStatus.PENDING }) // Only PENDING orders
+      .andWhere("delivery.id IS NULL") // Only orders with no assigned delivery
       .orderBy("order.createdAt", "DESC")
       .getMany();
 
