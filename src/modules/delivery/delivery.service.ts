@@ -70,7 +70,7 @@ export class DeliveryService {
     const availableOrders = await this.orderRepository
       .createQueryBuilder("order")
       .leftJoinAndSelect("order.customer", "customer")
-      .leftJoin("order.delivery", "delivery")
+      .leftJoin("order.deliveries", "delivery")
       .where("order.status = :status", { status: OrderStatus.PENDING })
       .andWhere("delivery.id IS NULL")
       .orderBy("order.createdAt", "DESC")
