@@ -230,7 +230,7 @@ export class DeliveryService {
             pickupLongitude: order.pickupLongitude,
             dropoffLatitude: destination.latitude || order.deliveryLatitude,
             dropoffLongitude: destination.longitude || order.deliveryLongitude,
-            driverEarnings: this.calculateDriverEarnings(order.finalAmount / order.destinations.length), // Split earnings
+            driverEarnings: Number(this.calculateDriverEarnings(order.finalAmount / order.destinations.length).toFixed(2)), // Split earnings
             destinationProgress: [],
             isReturnTrip: false,
             destinationIndex: i, // Track which destination this delivery is for
@@ -266,7 +266,7 @@ export class DeliveryService {
           pickupLongitude: order.pickupLongitude,
           dropoffLatitude: order.deliveryLatitude,
           dropoffLongitude: order.deliveryLongitude,
-          driverEarnings: this.calculateDriverEarnings(order.finalAmount),
+          driverEarnings: Number(this.calculateDriverEarnings(order.finalAmount).toFixed(2)),
           destinationProgress: [],
           isReturnTrip: false,
           destinationIndex: null, // No destination index for single destination orders
@@ -515,10 +515,10 @@ export class DeliveryService {
     console.log('=== END DEBUG ===');
 
     return {
-      driverEarnings,
-      totalDeliveredOrdersAmount,
+      driverEarnings: Number(driverEarnings.toFixed(2)),
+      totalDeliveredOrdersAmount: Number(totalDeliveredOrdersAmount.toFixed(2)),
       totalDeliveries,
-      averageEarnings,
+      averageEarnings: Number(averageEarnings.toFixed(2)),
     };
   }
 
@@ -578,10 +578,11 @@ export class DeliveryService {
     return deg * (Math.PI / 180);
   }
 
+  // When calculating driverEarnings, always round to two decimals
   private calculateDriverEarnings(orderAmount: number): number {
     // Driver gets 80% of delivery fee (implement your business logic)
     const deliveryFee = orderAmount * 0.15 // 15% delivery fee
-    return deliveryFee * 0.8 // Driver gets 80%
+    return Math.round((deliveryFee * 0.8) * 100) / 100; // Driver gets 80%, fixed 2 decimals
   }
 
   async create(createDeliveryDto: CreateDeliveryDto): Promise<Delivery> {
@@ -605,7 +606,7 @@ export class DeliveryService {
       orderId: createDeliveryDto.orderId,
       driverId: createDeliveryDto.driverId,
       status: DeliveryStatus.PENDING,
-      driverEarnings: createDeliveryDto.driverEarnings || 0,
+      driverEarnings: Number(this.calculateDriverEarnings(createDeliveryDto.driverEarnings || 0).toFixed(2)),
       pickupLatitude: order.pickupLatitude,
       pickupLongitude: order.pickupLongitude,
       dropoffLatitude: order.deliveryLatitude,
@@ -760,7 +761,7 @@ export class DeliveryService {
 
   async updateDriverEarnings(id: string, earnings: number): Promise<Delivery> {
     const delivery = await this.findOne(id);
-    delivery.driverEarnings = earnings;
+    delivery.driverEarnings = Number(earnings.toFixed(2));
     // Before saving delivery, ensure orderId is set if order is present
     if (delivery && !delivery.orderId && delivery.order) {
       delivery.orderId = delivery.order.id;
@@ -1134,7 +1135,7 @@ export class DeliveryService {
           pickupLongitude: order.pickupLongitude,
           dropoffLatitude: destination.latitude || order.deliveryLatitude,
           dropoffLongitude: destination.longitude || order.deliveryLongitude,
-          driverEarnings: this.calculateDriverEarnings(order.finalAmount / order.destinations.length), // Split earnings
+          driverEarnings: Number(this.calculateDriverEarnings(order.finalAmount / order.destinations.length).toFixed(2)), // Split earnings
           destinationProgress: [],
           isReturnTrip: false,
           destinationIndex: i, // Track which destination this delivery is for
@@ -1170,7 +1171,7 @@ export class DeliveryService {
         pickupLongitude: order.pickupLongitude,
         dropoffLatitude: order.deliveryLatitude,
         dropoffLongitude: order.deliveryLongitude,
-        driverEarnings: this.calculateDriverEarnings(order.finalAmount),
+        driverEarnings: Number(this.calculateDriverEarnings(order.finalAmount).toFixed(2)),
         destinationProgress: [],
         isReturnTrip: false,
         destinationIndex: null, // No destination index for single destination orders
@@ -1223,9 +1224,9 @@ export class DeliveryService {
     const averageEarnings = totalDeliveries > 0 ? totalEarnings / totalDeliveries : 0;
     return {
       deliveries,
-      totalEarnings,
+      totalEarnings: Number(totalEarnings.toFixed(2)),
       totalDeliveries,
-      averageEarnings,
+      averageEarnings: Number(averageEarnings.toFixed(2)),
     };
   }
 
@@ -1242,9 +1243,9 @@ export class DeliveryService {
     const averageEarnings = totalDeliveries > 0 ? totalEarnings / totalDeliveries : 0;
     return {
       deliveries,
-      totalEarnings,
+      totalEarnings: Number(totalEarnings.toFixed(2)),
       totalDeliveries,
-      averageEarnings,
+      averageEarnings: Number(averageEarnings.toFixed(2)),
     };
   }
 
@@ -1257,7 +1258,7 @@ export class DeliveryService {
       relations: ['order'],
     });
     const totalAmount = deliveries.reduce((sum, d) => sum + Number(d.order?.finalAmount || 0), 0);
-    return { totalAmount };
+    return { totalAmount: Number(totalAmount.toFixed(2)) };
   }
 
   /**
@@ -1339,8 +1340,8 @@ export class DeliveryService {
     const totalDeliveries = deliveries.length;
     
     return {
-      driverEarnings,
-      totalDeliveredOrdersAmount,
+      driverEarnings: Number(driverEarnings.toFixed(2)),
+      totalDeliveredOrdersAmount: Number(totalDeliveredOrdersAmount.toFixed(2)),
       totalDeliveries,
     };
   }

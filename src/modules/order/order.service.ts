@@ -320,20 +320,25 @@ console.log("order data",createOrderDto)
       await this.deliveryService.acceptOrder(order.id, assignedDriver.id);
     }
 
-    return role === 'admin'
-      ? {
-          order,
-          assignedDriver: assignedDriver
-            ? {
-                id: assignedDriver.id,
-                fullName: assignedDriver.fullName,
-                phoneNumber: assignedDriver.phoneNumber,
-                averageRating: assignedDriver.averageRating,
-              }
-            : null,
-          message: assignedDriver ? 'Order created and driver assigned' : 'Order created, no available drivers',
-        }
-      : { ...order, delivery: createdDelivery };
+    // --- RESPONSE LOGIC UPDATE START ---
+    if (role === 'driver') {
+      // createdDelivery can be { delivery: {...} } or { deliveries: [...] }
+      return createdDelivery;
+    }
+    // --- RESPONSE LOGIC UPDATE END ---
+
+    return {
+      order,
+      assignedDriver: assignedDriver
+        ? {
+            id: assignedDriver.id,
+            fullName: assignedDriver.fullName,
+            phoneNumber: assignedDriver.phoneNumber,
+            averageRating: assignedDriver.averageRating,
+          }
+        : null,
+      message: assignedDriver ? 'Order created and driver assigned' : 'Order created, no available drivers',
+    };
   }
 
   async createDriverInitiatedOrder(driverId: string, createDriverInitiatedOrderDto: CreateDriverInitiatedOrderDto) {
@@ -721,7 +726,7 @@ console.log("order data",createOrderDto)
   private calculateDriverEarnings(amount: number): number {
     // Implement the logic to calculate driver earnings based on the order amount
     // This is a placeholder and should be replaced with the actual implementation
-    return amount * 0.8; // Placeholder calculation
+    return Math.round((amount * 0.8) * 100) / 100; // Placeholder calculation, fixed 2 decimals
   }
 
   /**
