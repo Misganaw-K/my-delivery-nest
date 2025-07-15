@@ -139,6 +139,29 @@ export class DriverController {
     return { success: true };
   }
 
+  @Get('locations')
+  @Roles(UserRole.CUSTOMER, UserRole.DRIVER, UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get current location of all active drivers (accessible by any logged-in user)' })
+  @ApiResponse({ status: 200, description: 'List of active drivers with their current locations.' })
+  async getDriversLocations() {
+    return {
+      drivers: await this.driverService.getDriversCurrentLocation(),
+      message: 'Active drivers locations retrieved successfully'
+    };
+  }
+
+  @Get(':id/location')
+  @Roles(UserRole.CUSTOMER, UserRole.DRIVER, UserRole.ADMIN)
+  @ApiOperation({ summary: 'Get current location of a specific driver (accessible by any logged-in user)' })
+  @ApiResponse({ status: 200, description: 'Driver location retrieved successfully.' })
+  @ApiResponse({ status: 404, description: 'Driver not found or not active.' })
+  async getDriverLocation(@Param('id') id: string) {
+    return {
+      driver: await this.driverService.getDriverCurrentLocation(id),
+      message: 'Driver location retrieved successfully'
+    };
+  }
+
   @Put(':id')
   @Roles(UserRole.ADMIN, UserRole.DRIVER)
   @ApiOperation({ summary: 'Update driver (Admin & Driver)' })

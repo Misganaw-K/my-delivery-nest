@@ -343,12 +343,86 @@ export class OrderController {
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Create a call center order (admin-initiated, all trip types, form-data supported)' })
   @ApiResponse({ status: 201, description: 'Call center order created successfully' })
-  @UseInterceptors(FileFieldsInterceptor([]))
+  @UseInterceptors(FileFieldsInterceptor([
+    // Accept files for items[].photos and destinations[].items[].photos
+    { name: 'itemPhotos[0]', maxCount: 10 },
+    { name: 'itemPhotos[1]', maxCount: 10 },
+    { name: 'itemPhotos[2]', maxCount: 10 },
+    { name: 'itemPhotos[3]', maxCount: 10 },
+    { name: 'itemPhotos[4]', maxCount: 10 },
+    { name: 'destinationItemPhotos[0][0]', maxCount: 10 },
+    { name: 'destinationItemPhotos[0][1]', maxCount: 10 },
+    { name: 'destinationItemPhotos[1][0]', maxCount: 10 },
+    { name: 'destinationItemPhotos[1][1]', maxCount: 10 },
+    { name: 'destinationItemPhotos[2][0]', maxCount: 10 },
+    { name: 'destinationItemPhotos[2][1]', maxCount: 10 },
+    
+  ], {
+    storage: diskStorage({
+      destination: './uploads/order-items',
+      filename: (req, file, cb) => {
+        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+        cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
+      }
+    }),
+    fileFilter: (req, file, cb) => {
+      if (!file.originalname.match(/\.(jpg|jpeg|png)$/)) {
+        return cb(new Error('Only image files are allowed!'), false);
+      }
+      cb(null, true);
+    },
+    limits: {
+      fileSize: 5 * 1024 * 1024 // 5MB limit
+    }
+  }))
   async createCallCenterOrder(
     @Request() req,
-    @Body() createDriverInitiatedOrderDto: CreateDriverInitiatedOrderDto,
+    @Body() createDriverInitiatedOrderDto: any,
     @UploadedFiles() files: Record<string, Express.Multer.File[]>
   ) {
+    // Always set isOrderForOthers to true for call-center orders
+    createDriverInitiatedOrderDto.isOrderForOthers = true;
+    // Coerce isOrderForOthers to boolean if sent as string (for robustness)
+    if (typeof createDriverInitiatedOrderDto.isOrderForOthers === 'string') {
+      createDriverInitiatedOrderDto.isOrderForOthers = createDriverInitiatedOrderDto.isOrderForOthers === 'true';
+    }
+    // Parse destinations if sent as JSON string
+    if (typeof createDriverInitiatedOrderDto.destinations === 'string') {
+      try {
+        createDriverInitiatedOrderDto.destinations = JSON.parse(createDriverInitiatedOrderDto.destinations);
+      } catch (e) {
+        throw new BadRequestException('Invalid destinations JSON');
+      }
+    }
+    // Map uploaded files to the correct DTO fields for single-destination items ONLY if isOrderForOthers is true
+    if (createDriverInitiatedOrderDto.items) {
+      if (createDriverInitiatedOrderDto.isOrderForOthers) {
+        createDriverInitiatedOrderDto.items.forEach((item, idx) => {
+          const key = `itemPhotos[${idx}]`;
+          if (files[key]) {
+            item.photos = files[key].map(f => `/uploads/order-items/${f.filename}`);
+          }
+        });
+      } else {
+        // If not for others, ensure no photos are set
+        createDriverInitiatedOrderDto.items.forEach(item => {
+          item.photos = [];
+        });
+      }
+    }
+    // Map uploaded files to the correct DTO fields for multi-destination items
+    if (createDriverInitiatedOrderDto.destinations) {
+      createDriverInitiatedOrderDto.destinations.forEach((dest, destIdx) => {
+        if (dest.items) {
+          dest.items.forEach((item, itemIdx) => {
+            const key = `destinationItemPhotos[${destIdx}][${itemIdx}]`;
+            if (files[key]) {
+              item.photos = files[key].map(f => `/uploads/order-items/${f.filename}`);
+            }
+          });
+        }
+      });
+    }
     return this.orderService.createCallCenterOrder(req.user.id, createDriverInitiatedOrderDto);
   }
 

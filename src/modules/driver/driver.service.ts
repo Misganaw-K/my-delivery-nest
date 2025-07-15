@@ -365,11 +365,104 @@ export class DriverService {
   }
 
   async topUpDriverBalance(driverId: string, amount: number): Promise<Driver> {
-    if (amount <= 0) {
-      throw new BadRequestException('Top-up amount must be positive');
-    }
     const driver = await this.findById(driverId);
-    driver.balance = Number(driver.balance) + amount;
+    driver.balance = (driver.balance || 0) + amount;
     return await this.driverRepository.save(driver);
+  }
+
+  /**
+   * Get current location of all active drivers
+   * This method is accessible by customers and any logged-in user
+   */
+  async getDriversCurrentLocation(): Promise<any[]> {
+    const drivers = await this.driverRepository.find({
+      where: {
+        isActive: true,
+        isOnline: true,
+        approvalStatus: DriverStatus.APPROVED,
+      },
+      select: [
+        'id',
+        'fullName',
+        'phoneNumber',
+        'latitude',
+        'longitude',
+        'lastLocationUpdate',
+        'isOnline',
+        'isAvailable',
+        'averageRating',
+        'vehicleAssignmentStatus',
+      ],
+      relations: ['vehicles'],
+    });
+
+    return drivers.map(driver => ({
+      id: driver.id,
+      fullName: driver.fullName,
+      phoneNumber: driver.phoneNumber,
+      latitude: driver.latitude,
+      longitude: driver.longitude,
+      lastLocationUpdate: driver.lastLocationUpdate,
+      isOnline: driver.isOnline,
+      isAvailable: driver.isAvailable,
+      averageRating: driver.averageRating,
+      vehicleAssignmentStatus: driver.vehicleAssignmentStatus,
+      vehicles: driver.vehicles?.map(vehicle => ({
+        id: vehicle.id,
+        vehicleType: vehicle.vehicleType,
+        licensePlate: vehicle.licensePlate,
+        status: vehicle.status,
+      })) || [],
+    }));
+  }
+
+  /**
+   * Get current location of a specific driver
+   * This method is accessible by customers and any logged-in user
+   */
+  async getDriverCurrentLocation(driverId: string): Promise<any> {
+    const driver = await this.driverRepository.findOne({
+      where: {
+        id: driverId,
+        isActive: true,
+        approvalStatus: DriverStatus.APPROVED,
+      },
+      select: [
+        'id',
+        'fullName',
+        'phoneNumber',
+        'latitude',
+        'longitude',
+        'lastLocationUpdate',
+        'isOnline',
+        'isAvailable',
+        'averageRating',
+        'vehicleAssignmentStatus',
+      ],
+      relations: ['vehicles'],
+    });
+
+    if (!driver) {
+      throw new NotFoundException('Driver not found or not active');
+    }
+
+    return {
+      id: driver.id,
+      fullName: driver.fullName,
+      phoneNumber: driver.phoneNumber,
+      latitude: driver.latitude,
+      longitude: driver.longitude,
+      lastLocationUpdate: driver.lastLocationUpdate,
+      isOnline: driver.isOnline,
+      isAvailable: driver.isAvailable,
+      averageRating: driver.averageRating,
+      vehicleAssignmentStatus: driver.vehicleAssignmentStatus,
+      vehicles: driver.vehicles?.map(vehicle => ({
+        id: vehicle.id,
+        vehicleType: vehicle.vehicleType,
+        licensePlate: vehicle.licensePlate,
+        status: vehicle.status,
+      })) || [],
+    };
   }
 } 
