@@ -11,6 +11,7 @@ import { Delivery } from "../modules/delivery/entities/delivery.entity"
 import { SavedAddress } from "../modules/customer/entities/saved-address.entity"
 import { DeliverySetting } from "../modules/setting/entities/delivery-setting.entity";
 import { DeliveryOtp } from "../modules/delivery/entities/delivery-otp.entity";
+import { DriverRating } from '../modules/driver-rating/entities/driver-rating.entity';
 
 export const databaseConfig: TypeOrmModuleOptions = {
   type: "postgres",
@@ -32,6 +33,7 @@ export const databaseConfig: TypeOrmModuleOptions = {
     SavedAddress,
     DeliverySetting,
     DeliveryOtp,
+    DriverRating,
   ],
   synchronize: process.env.NODE_ENV !== 'production',
   logging: process.env.NODE_ENV !== 'production',

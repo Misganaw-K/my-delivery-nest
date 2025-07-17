@@ -261,7 +261,7 @@ export class DriverService {
    */
   async updateDriverRating(driverId: string, averageRating: number, totalRatings: number): Promise<Driver> {
     const driver = await this.findById(driverId);
-    driver.averageRating = averageRating;
+    driver.averageRating = Number(averageRating.toFixed(2));
     driver.totalRatings = totalRatings;
     return await this.driverRepository.save(driver);
   }
@@ -348,7 +348,7 @@ export class DriverService {
         id: driver.id,
         fullName: driver.fullName,
         phoneNumber: driver.phoneNumber,
-        averageRating: driver.averageRating,
+        averageRating: Number(driver.averageRating.toFixed(2)),
         totalRatings: driver.totalRatings,
         isOnline: driver.isOnline,
         isAvailable: driver.isAvailable,
@@ -405,7 +405,7 @@ export class DriverService {
       lastLocationUpdate: driver.lastLocationUpdate,
       isOnline: driver.isOnline,
       isAvailable: driver.isAvailable,
-      averageRating: driver.averageRating,
+      averageRating: Number(driver.averageRating.toFixed(2)),
       vehicleAssignmentStatus: driver.vehicleAssignmentStatus,
       vehicles: driver.vehicles?.map(vehicle => ({
         id: vehicle.id,
@@ -455,7 +455,7 @@ export class DriverService {
       lastLocationUpdate: driver.lastLocationUpdate,
       isOnline: driver.isOnline,
       isAvailable: driver.isAvailable,
-      averageRating: driver.averageRating,
+      averageRating: Number(driver.averageRating.toFixed(2)),
       vehicleAssignmentStatus: driver.vehicleAssignmentStatus,
       vehicles: driver.vehicles?.map(vehicle => ({
         id: vehicle.id,

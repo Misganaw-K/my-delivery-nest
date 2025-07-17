@@ -71,7 +71,7 @@ export class CustomerService {
   async getOrderHistory(customerId: string, page = 1, limit = 10) {
     const query = this.orderRepository
       .createQueryBuilder("order")
-      .leftJoinAndSelect("order.delivery", "delivery")
+      .leftJoinAndSelect("order.deliveries", "delivery")
       .leftJoinAndSelect("delivery.driver", "driver")
       .where("order.customerId = :customerId", { customerId })
       .orderBy("order.createdAt", "DESC")

@@ -25,6 +25,10 @@ export class DriverRatingService {
     if (!order || order.status !== OrderStatus.DELIVERED) {
       throw new BadRequestException('You can only rate a driver after the order is completed.');
     }
+    // Ensure the customer owns the order
+    if (order.customerId !== customerId) {
+      throw new BadRequestException('You can only rate drivers for your own orders.');
+    }
 
     const rating = this.driverRatingRepository.create({
       driverId,

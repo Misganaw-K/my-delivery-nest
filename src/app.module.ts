@@ -22,6 +22,7 @@ import { TrackingModule } from "./modules/tracking/tracking.module"
 import { HealthModule } from "./modules/health/health.module"
 import { UserModule } from "./modules/user/user.module"
 import { SettingModule } from "./modules/setting/setting.module"
+import { DriverRatingModule } from "./modules/driver-rating/driver-rating.module"
 
 // Additional Modules
 import { CacheModule } from "./modules/cache/cache.module"
@@ -107,6 +108,7 @@ import { DatabaseModule } from "./database/database.module"
     FileUploadModule,
     PaymentModule,
     PushNotificationModule,
+    DriverRatingModule,
   ],
   providers: []
 })

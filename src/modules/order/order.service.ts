@@ -356,7 +356,7 @@ console.log("order data",createOrderDto)
       .createQueryBuilder('order')
       .where('order.customerId = :customerId', { customerId })
       .leftJoinAndSelect('order.customer', 'customer')
-      .leftJoinAndSelect('order.delivery', 'delivery')
+      .leftJoinAndSelect('order.deliveries', 'delivery')
       .leftJoinAndSelect('delivery.driver', 'driver')
       .orderBy('order.createdAt', 'DESC');
 
@@ -399,7 +399,7 @@ console.log("order data",createOrderDto)
     const order = await this.orderRepository
       .createQueryBuilder('order')
       .leftJoinAndSelect('order.customer', 'customer')
-      .leftJoinAndSelect('order.delivery', 'delivery')
+      .leftJoinAndSelect('order.deliveries', 'delivery')
       .leftJoinAndSelect('delivery.driver', 'driver')
       .where('order.id = :orderId', { orderId })
       .andWhere('(order.customerId = :userId OR delivery.driverId = :userId)', { userId })
@@ -418,7 +418,7 @@ console.log("order data",createOrderDto)
     const query = this.orderRepository
       .createQueryBuilder('order')
       .leftJoinAndSelect('order.customer', 'customer')
-      .leftJoinAndSelect('order.delivery', 'delivery')
+      .leftJoinAndSelect('order.deliveries', 'delivery')
       .leftJoinAndSelect('delivery.driver', 'driver')
       .orderBy('order.createdAt', 'DESC');
 
@@ -461,9 +461,9 @@ console.log("order data",createOrderDto)
 
     const query = this.orderRepository
       .createQueryBuilder('order')
-      .innerJoin('order.delivery', 'delivery', 'delivery.driverId = :driverId', { driverId: driver.id })
+      .innerJoin('order.deliveries', 'delivery', 'delivery.driverId = :driverId', { driverId: driver.id })
       .leftJoinAndSelect('order.customer', 'customer')
-      .leftJoinAndSelect('order.delivery', 'deliveryDetails')
+      .leftJoinAndSelect('order.deliveries', 'deliveryDetails')
       .leftJoinAndSelect('deliveryDetails.driver', 'driver')
       .orderBy('order.createdAt', 'DESC');
 
@@ -777,7 +777,7 @@ console.log("order data",createOrderDto)
       .where('order.paymentType = :paymentType', { paymentType })
       .leftJoinAndSelect('order.customer', 'customer')
       .leftJoinAndSelect('order.driver', 'driver')
-      .leftJoinAndSelect('order.delivery', 'delivery')
+      .leftJoinAndSelect('order.deliveries', 'delivery')
       .orderBy('order.createdAt', 'DESC');
 
     if (filterDto) {
@@ -903,7 +903,7 @@ console.log("order data",createOrderDto)
     const totalRatings = parseInt(ratingStats.totalRatings) || 0;
 
     // Update driver's rating in driver table
-    await this.driverService.updateDriverRating(driverId, averageRating, totalRatings);
+    await this.driverService.updateDriverRating(driverId, Number(averageRating.toFixed(2)), totalRatings);
   }
 
   /**
@@ -1107,7 +1107,7 @@ console.log("order data",createOrderDto)
     const query = this.orderRepository
       .createQueryBuilder('order')
       .leftJoinAndSelect('order.customer', 'customer')
-      .leftJoinAndSelect('order.delivery', 'delivery')
+      .leftJoinAndSelect('order.deliveries', 'delivery')
       .leftJoinAndSelect('delivery.driver', 'driver')
       .where('delivery.driverId = :driverId', { driverId: driver.id })
       .orderBy('order.createdAt', 'DESC');
@@ -1176,7 +1176,7 @@ console.log("order data",createOrderDto)
     const query = this.orderRepository
       .createQueryBuilder('order')
       .leftJoinAndSelect('order.customer', 'customer')
-      .leftJoinAndSelect('order.delivery', 'delivery')
+      .leftJoinAndSelect('order.deliveries', 'delivery')
       .leftJoinAndSelect('delivery.driver', 'driver')
       .orderBy('order.createdAt', 'DESC');
 
