@@ -12,6 +12,7 @@ import {
 import { Customer } from "../../customer/entities/customer.entity"
 import { Driver } from "../../driver/entities/driver.entity"
 import { Delivery } from "../../delivery/entities/delivery.entity"
+import { DriverRating } from "../../driver-rating/entities/driver-rating.entity"
 import { OrderStatus } from "../../../common/enums/order-status.enum"
 import { DeliveryType } from "../../../common/enums/delivery-type.enum"
 import { ItemType } from "../../../common/enums/item-type.enum"
@@ -198,7 +199,6 @@ export class Order {
 
   // Relations
   @ManyToOne(
-    () => Customer,
     (customer) => customer.orders,
   )
   @JoinColumn({ name: "customerId" })
@@ -213,4 +213,7 @@ export class Order {
     (delivery) => delivery.order,
   )
   deliveries: Delivery[]
+
+  @OneToMany(() => DriverRating, rating => rating.order)
+  ratings: DriverRating[]
 }

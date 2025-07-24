@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, ManyToOne, JoinColumn } from 'typeorm';
 
 @Entity('driver_ratings')
 export class DriverRating {
@@ -22,4 +22,17 @@ export class DriverRating {
 
   @CreateDateColumn()
   createdAt: Date;
+
+  // Relations - using string-based relations to avoid circular imports
+  @ManyToOne('Driver', 'ratings')
+  @JoinColumn({ name: 'driverId' })
+  driver: any;
+
+  @ManyToOne('Customer', 'ratings')
+  @JoinColumn({ name: 'customerId' })
+  customer: any;
+
+  @ManyToOne('Order', 'ratings')
+  @JoinColumn({ name: 'orderId' })
+  order: any;
 } 

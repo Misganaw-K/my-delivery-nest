@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { User } from '../../user/entities/user.entity';
 import { Vehicle } from '../../vehicle/entities/vehicle.entity';
+import { DriverRating } from '../../driver-rating/entities/driver-rating.entity';
 import { DriverStatus } from '../../../common/enums/driver-status.enum';
 import { VehicleAssignmentStatus } from '../../../common/enums/vehicle-assignment-status.enum';
 
@@ -107,4 +108,7 @@ export class Driver {
 
   @OneToMany(() => Vehicle, vehicle => vehicle.driver)
   vehicles: Vehicle[];
+
+  @OneToMany(() => DriverRating, rating => rating.driver)
+  ratings: DriverRating[];
 } 
