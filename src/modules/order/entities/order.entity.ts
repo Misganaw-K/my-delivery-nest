@@ -198,9 +198,7 @@ export class Order {
   }>
 
   // Relations
-  @ManyToOne(
-    (customer) => customer.orders,
-  )
+  @ManyToOne(() => Customer, (customer) => customer.orders)
   @JoinColumn({ name: "customerId" })
   customer: Customer
 

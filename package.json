@@ -31,7 +31,8 @@
     "schema:drop": "typeorm-ts-node-commonjs schema:drop -d src/database/data-source.ts",
     "docker:up": "docker-compose up -d",
     "docker:down": "docker-compose down",
-    "docker:logs": "docker-compose logs -f"
+    "docker:logs": "docker-compose logs -f",
+    "migration:generate:auto": "npm run migration:generate -- src/database/migrations/AutoMigration"
   },
   "dependencies": {
     "@nestjs/cache-manager": "^2.1.1",

@@ -6,14 +6,9 @@ import { Order } from '../order/entities/order.entity';
 import { Customer } from '../customer/entities/customer.entity';
 import { DriverRatingService } from './driver-rating.service';
 import { DriverRatingController } from './driver-rating.controller';
-import { Order } from '../order/entities/order.entity';
 
 @Module({
-<<<<<<< Updated upstream
-  imports: [TypeOrmModule.forFeature([DriverRating, Order])],
-=======
   imports: [TypeOrmModule.forFeature([DriverRating, Driver, Order, Customer])],
->>>>>>> Stashed changes
   providers: [DriverRatingService],
   controllers: [DriverRatingController],
   exports: [DriverRatingService],
