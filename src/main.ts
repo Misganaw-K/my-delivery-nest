@@ -82,14 +82,26 @@ async function bootstrap() {
 
   // CORS configuration
   const corsOrigins = configService.get("CORS_ORIGINS")?.split(",") || [
-    "http://localhost:3000",
+    "http://localhost:5000",
     "http://localhost:3001",
-    "http://localhost:3002",
-    "https://your-frontend-domain.com",
+    /flutter/i, // Allow any origin containing 'flutter' (for Flutter web)
+    /web/i      // Allow any origin containing 'web' (for web clients)
   ]
 
   app.enableCors({
-    origin: corsOrigins,
+    origin: (origin, callback) => {
+      // Allow requests with no origin (like mobile apps or curl)
+      if (!origin) return callback(null, true);
+      // Allow if origin matches any of the allowed origins or regex
+      if (
+        corsOrigins.some((allowed) =>
+          typeof allowed === 'string' ? allowed === origin : allowed.test(origin)
+        )
+      ) {
+        return callback(null, true);
+      }
+      return callback(new Error('Not allowed by CORS'), false);
+    },
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "stripe-signature"],
@@ -168,7 +180,7 @@ async function bootstrap() {
     customCss: ".topbar-wrapper .link { display: none; }"
   })
 
-  await app.listen(5000)
+  await app.listen(4000)
 }
 
 bootstrap()

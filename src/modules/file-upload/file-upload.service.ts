@@ -39,7 +39,7 @@ export class FileUploadService {
   }
 
   getFileUrl(filename: string): string {
-    const baseUrl = this.configService.get("BASE_URL", "http://localhost:3000")
+    const baseUrl = this.configService.get("BASE_URL", "http://localhost:5000")
     return `${baseUrl}/uploads/${filename}`
   }
 

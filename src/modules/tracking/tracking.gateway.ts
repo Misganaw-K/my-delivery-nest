@@ -13,7 +13,7 @@ import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard"
 
 @WebSocketGateway({
   cors: {
-    origin: ["http://localhost:3000", "http://localhost:3001"],
+    origin: ["http://localhost:5000", "http://localhost:3001"],
     credentials: true,
   },
 })
