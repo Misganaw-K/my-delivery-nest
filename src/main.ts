@@ -168,7 +168,9 @@ async function bootstrap() {
     customCss: ".topbar-wrapper .link { display: none; }"
   })
 
-  await app.listen(4000)
+  //await app.listen(4000)
+  await app.listen(process.env.PORT || 4000, '0.0.0.0');
+
 }
 
 bootstrap()
