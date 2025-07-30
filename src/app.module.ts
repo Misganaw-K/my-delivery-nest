@@ -29,7 +29,7 @@ import { CacheModule } from "./modules/cache/cache.module"
 import { LoggerModule } from "./modules/logger/logger.module"
 import { FileUploadModule } from "./modules/file-upload/file-upload.module"
 import { PaymentModule } from "./modules/payment/payment.module"
-import { PushNotificationModule } from "./modules/push-notification/push-notification.module"
+import { NotificationModule } from "./modules/notification/notification.module"
 import { SharedModule } from "./modules/shared/shared.module"
 import { DatabaseModule } from "./database/database.module"
 
@@ -107,7 +107,7 @@ import { DatabaseModule } from "./database/database.module"
     LoggerModule,
     FileUploadModule,
     PaymentModule,
-    PushNotificationModule,
+    NotificationModule,
     DriverRatingModule,
   ],
   providers: []

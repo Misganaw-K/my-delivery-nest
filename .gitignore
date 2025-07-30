@@ -5,6 +5,9 @@ yarn-debug.log*
 yarn-error.log*
 package-lock.json
 yarn.lock
+# Firebase service account key
+/src/firebase_service_account.json
+
 
 # Environment variables
 .env

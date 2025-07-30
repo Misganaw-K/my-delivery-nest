@@ -334,6 +334,70 @@ export class DeliveryService {
     return { order };
   }
 
+  async getDeliveryDetailById(deliveryId: string) {
+    const delivery = await this.deliveryRepository.findOne({
+      where: { id: deliveryId },
+      relations: ['order', 'driver', 'order.customer'],
+    });
+  
+    if (!delivery) {
+      throw new NotFoundException('Delivery not found');
+    }
+  
+    return delivery;
+  }
+  
+
+  async getAllDeliveries(
+    filterDto: {
+      driverId?: string;
+      status?: string;
+      page?: number;
+      limit?: number;
+      search?: string;
+    } = {},
+  ) {
+    const { driverId, status, page = 1, limit = 10, search } = filterDto;
+  
+    const query = this.deliveryRepository
+      .createQueryBuilder('delivery')
+      .leftJoinAndSelect('delivery.order', 'order')
+      .leftJoinAndSelect('delivery.driver', 'driver')
+      .leftJoinAndSelect('order.customer', 'customer')
+      .orderBy('delivery.createdAt', 'DESC');
+  
+    if (driverId) {
+      query.andWhere('delivery.driverId = :driverId', { driverId });
+    }
+  
+    if (status) {
+      query.andWhere('delivery.status = :status', { status });
+    }
+  
+    if (search) {
+      query.andWhere(
+        `(order.pickupAddress ILIKE :search OR order.deliveryAddress ILIKE :search OR customer.fullName ILIKE :search OR driver.fullName ILIKE :search)`,
+        { search: `%${search}%` },
+      );
+    }
+  
+    const [deliveries, total] = await query
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+  
+    return {
+      deliveries,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+  
+
   async getDriverDeliveries(driverId: string, page = 1, limit = 10) {
     const query = this.deliveryRepository
       .createQueryBuilder('delivery')

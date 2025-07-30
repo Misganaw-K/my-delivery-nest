@@ -18,6 +18,40 @@ export class DeliveryController {
     private readonly deliveryService: DeliveryService
   ) {}
 
+  @Get("all-deliveries")
+@Roles(UserRole.ADMIN)
+@ApiOperation({ summary: "Get all deliveries", description: "Fetches all deliveries with optional filters: status, driverId, search, page, limit." })
+@ApiResponse({ status: 200, description: "Deliveries retrieved successfully" })
+async getAllDeliveries(
+  @Query('driverId') driverId?: string,
+  @Query('status') status?: string,
+  @Query('search') search?: string,
+  @Query('page') page?: string,
+  @Query('limit') limit?: string,
+) {
+  const pageNum = page ? Number(page) : 1;
+  const limitNum = limit ? Number(limit) : 10;
+
+  return this.deliveryService.getAllDeliveries({
+    driverId,
+    status,
+    search,
+    page: pageNum,
+    limit: limitNum,
+  });
+}
+
+
+@Get("/:id")
+@Roles(UserRole.ADMIN)
+@ApiOperation({ summary: "Get delivery detail", description: "Fetch full detail of a delivery by ID, including order, driver, and customer info." })
+@ApiResponse({ status: 200, description: "Delivery detail retrieved successfully" })
+@ApiResponse({ status: 404, description: "Delivery not found" })
+async getDeliveryDetail(@Param('id') id: string) {
+  return this.deliveryService.getDeliveryDetailById(id);
+}
+
+
   @Get("available-orders")
   @Roles(UserRole.DRIVER)
   @ApiOperation({ summary: "Get available orders for driver (within a radius)", description: "Returns orders within the specified radius (km) from the driver's location. Query params: latitude, longitude, radius (km, default 50), page, limit." })
@@ -137,19 +171,6 @@ export class DeliveryController {
     return this.deliveryService.getDriverEarningsByPeriod(req.user.id, period)
   }
 
-  @Get('driver/current')
-  @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: 'Get driver\'s current deliveries' })
-  @ApiResponse({ status: 200, description: 'Current deliveries retrieved successfully' })
-  async getCurrentDeliveries(
-    @Request() req,
-    @Query('page') page: number | string = 1,
-    @Query('limit') limit: number | string = 10,
-  ) {
-    const pageNum = Number(page) || 1;
-    const limitNum = Number(limit) || 10;
-    return this.deliveryService.getDriverDeliveries(req.user.id, pageNum, limitNum);
-  }
 
   @Get(':id/driver-location')
   @Roles(UserRole.CUSTOMER)

@@ -36,7 +36,6 @@ export class OrderService {
     if (!customer) {
       throw new NotFoundException('Customer not found');
     }
-console.log("order data",createOrderDto)
     const orderBase: any = {
       ...createOrderDto,
       amount: 0, 

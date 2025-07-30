@@ -366,9 +366,16 @@ export class DriverService {
 
   async topUpDriverBalance(driverId: string, amount: number): Promise<Driver> {
     const driver = await this.findById(driverId);
-    driver.balance = (driver.balance || 0) + amount;
-    return await this.driverRepository.save(driver);
+  
+    const currentBalance = parseFloat(driver.balance as any) || 0;
+    driver.balance = (currentBalance + amount).toFixed(2) as any;
+  
+    const updatedDriver = await this.driverRepository.save(driver);
+    updatedDriver.balance = parseFloat(updatedDriver.balance as any);
+  
+    return updatedDriver;
   }
+  
 
   /**
    * Get current location of all active drivers
@@ -405,7 +412,7 @@ export class DriverService {
       lastLocationUpdate: driver.lastLocationUpdate,
       isOnline: driver.isOnline,
       isAvailable: driver.isAvailable,
-      averageRating: Number(driver.averageRating.toFixed(2)),
+      averageRating: Number(driver.averageRating),
       vehicleAssignmentStatus: driver.vehicleAssignmentStatus,
       vehicles: driver.vehicles?.map(vehicle => ({
         id: vehicle.id,
@@ -455,7 +462,7 @@ export class DriverService {
       lastLocationUpdate: driver.lastLocationUpdate,
       isOnline: driver.isOnline,
       isAvailable: driver.isAvailable,
-      averageRating: Number(driver.averageRating.toFixed(2)),
+      averageRating: Number(driver.averageRating),
       vehicleAssignmentStatus: driver.vehicleAssignmentStatus,
       vehicles: driver.vehicles?.map(vehicle => ({
         id: vehicle.id,
