@@ -32,14 +32,14 @@ export class AddDeliveryOrderFlow1710857655123 implements MigrationInterface {
     }
 
     public async down(queryRunner: QueryRunner): Promise<void> {
-        // Remove columns from deliveries table
+        // Remove new columns from deliveries table
         await queryRunner.query(`
             ALTER TABLE "deliveries"
             DROP COLUMN "destinationProgress",
             DROP COLUMN "isReturnTrip"
         `)
 
-        // Remove columns from orders table
+        // Remove new columns from orders table
         await queryRunner.query(`
             ALTER TABLE "orders"
             DROP COLUMN "itemType",

@@ -35,7 +35,7 @@ export class DeliveryService {
     longitude: number,
     radius = 50,
     page = 1,
-    limit = 10
+    limit = 1000  // Increased to return all orders
   ) {
     // Fetch driver and log
     const driver = await this.driverRepository.findOne({ where: { id: driverId, isActive: true }, relations: ['vehicles'] });
@@ -139,25 +139,22 @@ export class DeliveryService {
       return hasEnoughBalance;
     });
 
-    // Pagination
+    // Return all filtered orders (no pagination)
     const total = filteredOrders.length;
-    const start = (page - 1) * limit;
-    const end = start + limit;
-    const paginatedOrders = filteredOrders.slice(start, end);
 
     return {
-      orders: paginatedOrders.map(({ distance, ...order }) => ({
+      orders: filteredOrders.map(({ distance, ...order }) => ({
         ...order,
         distance: Number(distance?.toFixed(2)),
         estimatedDuration: Math.round(distance * 3),
       })),
       pagination: {
         total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit),
+        page: 1,
+        limit: total,
+        totalPages: 1,
       },
-      reason: total === 0 ? "Insufficient balance or no matching vehicle type for available orders." : undefined
+      reason: total === 0 ? "No available orders found. Check: driver balance, vehicle type, location radius, or order availability." : undefined
     };
   }
 
@@ -236,7 +233,19 @@ export class DeliveryService {
             destinationIndex: i, // Track which destination this delivery is for
           });
           const savedDelivery = await manager.getRepository(Delivery).save(delivery);
-          deliveries.push({ ...savedDelivery, order });
+          // Include the specific destination address for this delivery
+          const deliveryWithDestination = {
+            ...savedDelivery,
+            order: {
+              ...order,
+              deliveryAddress: destination.address, // Override with specific destination address
+              deliveryLatitude: destination.latitude || order.deliveryLatitude,
+              deliveryLongitude: destination.longitude || order.deliveryLongitude,
+              // Include destination details for reference
+              destinationDetails: destination
+            }
+          };
+          deliveries.push(deliveryWithDestination);
           
           // Update destination status to ACCEPTED (using only 'status' field)
           if (order.destinations[i]) {
@@ -254,6 +263,60 @@ export class DeliveryService {
         return { 
           deliveries,
           message: `Order accepted. Created ${deliveries.length} deliveries for ${order.destinations.length} destinations.`
+        };
+      } else if (order.tripType === 'ROUND_TRIP') {
+        // Handle round trip orders - create 2 deliveries (outbound + return)
+        console.log(`Creating 2 deliveries for round trip order`);
+        
+        const deliveries = [];
+        const halfEarnings = Number(this.calculateDriverEarnings(order.finalAmount / 2).toFixed(2));
+        
+        // First Delivery: Outbound Journey (pickup → delivery address)
+        const outboundDelivery = manager.getRepository(Delivery).create({
+          orderId: order.id,
+          driverId: driver.id,
+          status: DeliveryStatus.ACCEPTED,
+          acceptedAt: new Date(),
+          pickupLatitude: order.pickupLatitude,
+          pickupLongitude: order.pickupLongitude,
+          dropoffLatitude: order.deliveryLatitude,
+          dropoffLongitude: order.deliveryLongitude,
+          driverEarnings: halfEarnings,
+          destinationProgress: [],
+          isReturnTrip: false,
+          destinationIndex: null,
+        });
+        const savedOutboundDelivery = await manager.getRepository(Delivery).save(outboundDelivery);
+        deliveries.push({ ...savedOutboundDelivery, order });
+        
+        // Second Delivery: Return Journey (delivery address → pickup address)
+        const returnDelivery = manager.getRepository(Delivery).create({
+          orderId: order.id,
+          driverId: driver.id,
+          status: DeliveryStatus.ACCEPTED,
+          acceptedAt: new Date(),
+          pickupLatitude: order.deliveryLatitude, // Swapped: start from delivery address
+          pickupLongitude: order.deliveryLongitude,
+          dropoffLatitude: order.pickupLatitude, // Swapped: end at pickup address
+          dropoffLongitude: order.pickupLongitude,
+          driverEarnings: halfEarnings,
+          destinationProgress: [],
+          isReturnTrip: true,
+          destinationIndex: null,
+        });
+        const savedReturnDelivery = await manager.getRepository(Delivery).save(returnDelivery);
+        deliveries.push({ ...savedReturnDelivery, order });
+        
+        // Update order status
+        order.status = OrderStatus.ACCEPTED;
+        await manager.getRepository(Order).save(order);
+        
+        console.log(`Created 2 deliveries for round trip order ${orderId}`);
+        
+        // Return both deliveries with order populated
+        return { 
+          deliveries,
+          message: `Round trip order accepted. Created 2 deliveries (outbound + return).`
         };
       } else {
         // Single destination order - create one delivery
@@ -1173,8 +1236,22 @@ export class DeliveryService {
 
   async createDeliveryForDriverInitiatedOrder(order: Order, driverId: string): Promise<any> {
     // Check if deliveries already exist for this order
-    const existing = await this.deliveryRepository.findOne({ where: { orderId: order.id } });
-    if (existing) return existing;
+    const existingDeliveries = await this.deliveryRepository.find({ where: { orderId: order.id } });
+    
+    // For round trip orders, we expect 2 deliveries
+    if (order.tripType === 'ROUND_TRIP') {
+      if (existingDeliveries.length >= 2) {
+        return { 
+          deliveries: existingDeliveries.map(d => ({ ...d, order })),
+          message: 'Round trip deliveries already exist'
+        };
+      }
+    } else if (existingDeliveries.length > 0) {
+      // For non-round trip orders, return existing if any exist
+      return existingDeliveries.length === 1 
+        ? { delivery: { ...existingDeliveries[0], order } }
+        : { deliveries: existingDeliveries.map(d => ({ ...d, order })) };
+    }
 
     // Find driver
     const driver = await this.driverRepository.findOne({ where: { id: driverId, isActive: true }, relations: ['vehicles'] });
@@ -1205,7 +1282,19 @@ export class DeliveryService {
           destinationIndex: i, // Track which destination this delivery is for
         });
         const savedDelivery = await this.deliveryRepository.save(delivery);
-        deliveries.push({ ...savedDelivery, order });
+        // Include the specific destination address for this delivery
+        const deliveryWithDestination = {
+          ...savedDelivery,
+          order: {
+            ...order,
+            deliveryAddress: destination.address, // Override with specific destination address
+            deliveryLatitude: destination.latitude || order.deliveryLatitude,
+            deliveryLongitude: destination.longitude || order.deliveryLongitude,
+            // Include destination details for reference
+            destinationDetails: destination
+          }
+        };
+        deliveries.push(deliveryWithDestination);
         
         // Update destination status to ACCEPTED (using only 'status' field)
         if (order.destinations[i]) {
@@ -1223,6 +1312,60 @@ export class DeliveryService {
       return { 
         deliveries,
         message: `Driver-initiated order created. Created ${deliveries.length} deliveries for ${order.destinations.length} destinations.`
+      };
+    } else if (order.tripType === 'ROUND_TRIP') {
+      // Handle round trip driver-initiated orders - create 2 deliveries (outbound + return)
+      console.log(`Creating 2 deliveries for driver-initiated round trip order`);
+      
+      const deliveries = [];
+      const halfEarnings = Number(this.calculateDriverEarnings(order.finalAmount / 2).toFixed(2));
+      
+      // First Delivery: Outbound Journey (pickup → delivery address)
+      const outboundDelivery = this.deliveryRepository.create({
+        orderId: order.id,
+        driverId: driver.id,
+        status: DeliveryStatus.ACCEPTED,
+        acceptedAt: new Date(),
+        pickupLatitude: order.pickupLatitude,
+        pickupLongitude: order.pickupLongitude,
+        dropoffLatitude: order.deliveryLatitude,
+        dropoffLongitude: order.deliveryLongitude,
+        driverEarnings: halfEarnings,
+        destinationProgress: [],
+        isReturnTrip: false,
+        destinationIndex: null,
+      });
+      const savedOutboundDelivery = await this.deliveryRepository.save(outboundDelivery);
+      deliveries.push({ ...savedOutboundDelivery, order });
+      
+      // Second Delivery: Return Journey (delivery address → pickup address)
+      const returnDelivery = this.deliveryRepository.create({
+        orderId: order.id,
+        driverId: driver.id,
+        status: DeliveryStatus.ACCEPTED,
+        acceptedAt: new Date(),
+        pickupLatitude: order.deliveryLatitude, // Swapped: start from delivery address
+        pickupLongitude: order.deliveryLongitude,
+        dropoffLatitude: order.pickupLatitude, // Swapped: end at pickup address
+        dropoffLongitude: order.pickupLongitude,
+        driverEarnings: halfEarnings,
+        destinationProgress: [],
+        isReturnTrip: true,
+        destinationIndex: null,
+      });
+      const savedReturnDelivery = await this.deliveryRepository.save(returnDelivery);
+      deliveries.push({ ...savedReturnDelivery, order });
+      
+      // Update order status
+      order.status = OrderStatus.ACCEPTED;
+      await this.orderRepository.save(order);
+      
+      console.log(`Created 2 deliveries for driver-initiated round trip order ${order.id}`);
+      
+      // Return both deliveries with order populated
+      return { 
+        deliveries,
+        message: `Driver-initiated round trip order created. Created 2 deliveries (outbound + return).`
       };
     } else {
       // Single destination order - create one delivery

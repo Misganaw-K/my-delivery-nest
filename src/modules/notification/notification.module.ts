@@ -6,6 +6,7 @@ import { NotificationService } from "./notification.service"
 import { NotificationController } from "./notification.controller"
 import { NotificationHandlers } from "./handlers/notification.handlers"
 import { Notification } from "./entities/notification.entity"
+import { FirebaseConfigService } from "./firebase-config.service"
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { Notification } from "./entities/notification.entity"
   providers: [
     NotificationService,
     NotificationHandlers,
+    FirebaseConfigService,
   ],
   exports: [NotificationService],
 })

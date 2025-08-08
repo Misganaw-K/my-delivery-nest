@@ -42,6 +42,33 @@ async getAllDeliveries(
 }
 
 
+@Get("available-orders")
+  @Roles('driver' as any)  // DIRECT STRING ROLE FOR DEBUGGING
+  @ApiOperation({ summary: "Get available orders for driver (within a radius)", description: "Returns orders within the specified radius (km) from the driver's location. Query params: latitude, longitude, radius (km, default 50), page, limit." })
+  @ApiResponse({ status: 200, description: "Available orders retrieved successfully" })
+  async getAvailableOrders(
+    @Query('latitude') latitude: string,
+    @Query('longitude') longitude: string,
+    @Request() req,
+    @Query('radius') radius?: string,
+  ) {
+    if (!latitude || !longitude) {
+      return { orders: [], pagination: { total: 0, page: 1, limit: 0, totalPages: 0 }, reason: 'Latitude and longitude are required' };
+    }
+    const latNum = Number(latitude);
+    const lngNum = Number(longitude);
+    const radiusNum = radius ? Number(radius) : 50;
+    
+    return this.deliveryService.getAvailableOrders(
+      req.user.id,
+      latNum,
+      lngNum,
+      radiusNum,
+      1,  // page (not used anymore)
+      1000  // limit (high number to get all)
+    );
+  }
+
 @Get("/:id")
 @Roles(UserRole.ADMIN)
 @ApiOperation({ summary: "Get delivery detail", description: "Fetch full detail of a delivery by ID, including order, driver, and customer info." })
@@ -50,37 +77,6 @@ async getAllDeliveries(
 async getDeliveryDetail(@Param('id') id: string) {
   return this.deliveryService.getDeliveryDetailById(id);
 }
-
-
-  @Get("available-orders")
-  @Roles(UserRole.DRIVER)
-  @ApiOperation({ summary: "Get available orders for driver (within a radius)", description: "Returns orders within the specified radius (km) from the driver's location. Query params: latitude, longitude, radius (km, default 50), page, limit." })
-  @ApiResponse({ status: 200, description: "Available orders retrieved successfully" })
-  async getAvailableOrders(
-    @Query('latitude') latitude: string,
-    @Query('longitude') longitude: string,
-    @Request() req,
-    @Query('radius') radius?: string,
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
-  ) {
-    if (!latitude || !longitude) {
-      return { orders: [], pagination: { total: 0, page: 1, limit: 10, totalPages: 0 }, reason: 'Latitude and longitude are required' };
-    }
-    const latNum = Number(latitude);
-    const lngNum = Number(longitude);
-    const radiusNum = radius ? Number(radius) : 50;
-    const pageNum = page ? Number(page) : 1;
-    const limitNum = limit ? Number(limit) : 10;
-    return this.deliveryService.getAvailableOrders(
-      req.user.id,
-      latNum,
-      lngNum,
-      radiusNum,
-      pageNum,
-      limitNum
-    );
-  }
 
   @Post("accept-order/:orderId")
   @Roles(UserRole.DRIVER)

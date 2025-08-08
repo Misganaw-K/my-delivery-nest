@@ -6,9 +6,9 @@ import { Notification } from "./entities/notification.entity"
 import { NotificationStatus, NotificationType } from "./entities/notification.entity"
 import { CreateNotificationDto } from "./dto/create-notification.dto"
 import { UpdateNotificationDto } from "./dto/update-notification.dto"
+import { FirebaseConfigService } from "./firebase-config.service"
 import * as admin from "firebase-admin"
-import * as fs from 'fs'
-import * as path from 'path'
+
 interface PushNotification {
   title: string
   body: string
@@ -25,29 +25,24 @@ export class NotificationService {
 
     @InjectRepository(Notification)
     private readonly notificationRepo: Repository<Notification>,
-  ) {
-    this.initFirebase()
-  }
 
-  private initFirebase() {
-    if (!admin.apps.length) {
-      // Resolve the absolute path to the JSON file
-      const serviceAccountPath = path.resolve(__dirname, '../../../src/firebase_service_account.json')
-
-  
-      // Read the file synchronously and parse JSON
-      const serviceAccount = JSON.parse(fs.readFileSync(serviceAccountPath, 'utf8'))
-  
-      admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount),
-      })
-  
-      this.logger.log('Firebase Admin initialized')
-    }
-  }
+    private readonly firebaseConfigService: FirebaseConfigService,
+  ) {}
   
 
   async sendPushNotification(fcmToken: string, notification: PushNotification) {
+    // Check if Firebase is available
+    if (!this.firebaseConfigService.isFirebaseAvailable()) {
+      this.logger.warn('Firebase not available. Skipping push notification.')
+      return null
+    }
+
+    const messaging = this.firebaseConfigService.getMessaging()
+    if (!messaging) {
+      this.logger.warn('Firebase messaging not available. Skipping push notification.')
+      return null
+    }
+
     const message = {
       notification: {
         title: notification.title,
@@ -58,7 +53,7 @@ export class NotificationService {
     }
 
     try {
-      const response = await admin.messaging().send(message)
+      const response = await messaging.send(message)
       this.logger.log(`Push sent to ${fcmToken}: ${response}`)
       return response
     } catch (error) {
