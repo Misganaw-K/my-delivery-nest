@@ -14,6 +14,8 @@ import { JwtStrategy } from "./strategies/jwt.strategy"
 import { LocalStrategy } from "./strategies/local.strategy"
 
 import { User } from "../user/entities/user.entity"
+import { Driver } from "../driver/entities/driver.entity"
+import { Customer } from "../customer/entities/customer.entity"
 import { OtpVerification } from "./entities/otp-verification.entity"
 import { PasswordReset } from "./entities/password-reset.entity"
 import { CustomerModule } from '../customer/customer.module'
@@ -23,7 +25,7 @@ import { UserModule } from "../user/user.module"
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, OtpVerification, PasswordReset]),
+    TypeOrmModule.forFeature([User, Driver, Customer, OtpVerification, PasswordReset]),
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
